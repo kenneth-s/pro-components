@@ -1,11 +1,13 @@
+import { StyleContext } from '@ant-design/cssinjs';
 import { ConfigProvider, Layout } from 'antd';
 import { clsx } from 'clsx';
 import React, { useCallback, useContext, useEffect, useState } from 'react';
-import { isNeedOpenHash, ProProvider } from '../../../provider';
+import { ProProvider } from '../../../provider';
 import type { WithFalse } from '../../typing';
 import { clearMenuItem } from '../../utils/utils';
 import type { GlobalHeaderProps } from '../GlobalHeader';
 import { GlobalHeader } from '../GlobalHeader';
+import { getLayoutStyle } from '../layoutStyle';
 import type { PrivateSiderMenuProps } from '../SiderMenu/SiderMenu';
 import { TopNavHeader } from '../TopNavHeader';
 import { useStyle } from './style/header';
@@ -29,12 +31,6 @@ export type HeaderViewProps = GlobalHeaderProps & {
   headerContentRender?: WithFalse<
     (props: HeaderViewProps, defaultDom: React.ReactNode) => React.ReactNode
   >;
-  /**
-   * 侧栏布局下顶栏横向菜单：`splitMenus` 时默认为一级菜单；也可单独用来包一层或完全自定义第二参数
-   */
-  headerMenuRender?: WithFalse<
-    (props: HeaderViewProps, defaultMenu: React.ReactNode) => React.ReactNode
-  >;
   siderWidth?: number;
   hasSiderMenu?: boolean;
 };
@@ -53,60 +49,21 @@ const DefaultHeader: React.FC<HeaderViewProps & PrivateSiderMenuProps> = (
     layout,
     headerRender,
     headerContentRender,
-    splitMenus,
-    headerMenuRender,
   } = props;
-  const { token } = useContext(ProProvider);
+  const { token, styleToken } = useContext(ProProvider);
   const context = useContext(ConfigProvider.ConfigContext);
+  const { layer } = useContext(StyleContext);
+  const header = token.layout?.header;
+  const height = header?.heightLayoutHeader || 56;
   const [isFixedHeaderScroll, setIsFixedHeaderScroll] = useState(false);
-  const headerHeight = token.layout?.header?.heightLayoutHeader || 56;
-  const needFixedHeader =
-    fixedHeader || (splitMenus && layout === 'side' && !isMobile);
+  const needFixedHeader = fixedHeader || layout === 'mix';
 
   const renderContent = useCallback(() => {
     const isTop = layout === 'top';
     const clearMenuData = clearMenuItem(props.menuData || []);
 
-    const showSideHeaderMenu =
-      layout === 'side' &&
-      !isMobile &&
-      headerMenuRender !== false &&
-      (splitMenus || typeof headerMenuRender === 'function');
-
-    const headerStripMenuData = showSideHeaderMenu
-      ? splitMenus
-        ? clearMenuItem(
-            (props.menuData || []).map((item) => ({
-              ...item,
-              children: undefined,
-              routes: undefined,
-            })),
-          )
-        : clearMenuData
-      : clearMenuData;
-
-    const defaultSideHeaderMenu = showSideHeaderMenu ? (
-      <TopNavHeader
-        mode="horizontal"
-        onCollapse={onCollapse}
-        {...props}
-        layout="top"
-        splitMenus={false}
-        menuHeaderRender={false}
-        actionsRender={false}
-        avatarProps={false}
-        menuData={headerStripMenuData}
-      />
-    ) : null;
-
-    const sideHeaderMenuDom =
-      showSideHeaderMenu && headerMenuRender
-        ? headerMenuRender(props, defaultSideHeaderMenu)
-        : defaultSideHeaderMenu;
-
     let defaultDom = (
       <GlobalHeader onCollapse={onCollapse} {...props} menuData={clearMenuData}>
-        {sideHeaderMenuDom}
         {headerContentRender && headerContentRender(props, null)}
       </GlobalHeader>
     );
@@ -124,30 +81,14 @@ const DefaultHeader: React.FC<HeaderViewProps & PrivateSiderMenuProps> = (
       return headerRender(props, defaultDom);
     }
     return defaultDom;
-  }, [
-    headerContentRender,
-    headerMenuRender,
-    headerRender,
-    isMobile,
-    layout,
-    onCollapse,
-    props,
-    splitMenus,
-  ]);
+  }, [headerContentRender, headerRender, isMobile, layout, onCollapse, props]);
   useEffect(() => {
     const dom = context?.getTargetContainer?.() || document.body;
 
     const isFixedHeaderFn = () => {
       const scrollTop = (dom as HTMLElement).scrollTop;
 
-      if (scrollTop > headerHeight && !isFixedHeaderScroll) {
-        setIsFixedHeaderScroll(true);
-        return true;
-      }
-      if (isFixedHeaderScroll) {
-        setIsFixedHeaderScroll(false);
-      }
-      return false;
+      setIsFixedHeaderScroll(scrollTop > height);
     };
 
     if (!needFixedHeader) return;
@@ -158,14 +99,13 @@ const DefaultHeader: React.FC<HeaderViewProps & PrivateSiderMenuProps> = (
     return () => {
       dom.removeEventListener('scroll', isFixedHeaderFn);
     };
-  }, [headerHeight, needFixedHeader, isFixedHeaderScroll]);
+  }, [context?.getTargetContainer, height, needFixedHeader]);
 
   const isTop = layout === 'top';
-
   const baseClassName = `${prefixCls}-layout-header`;
-  const { hashId } = useStyle(baseClassName);
+  const { wrapSSR, hashId } = useStyle(baseClassName);
 
-  useStylish(`${baseClassName}.${baseClassName}-stylish`, {
+  const stylish = useStylish(`${baseClassName}.${baseClassName}-stylish`, {
     proLayoutCollapsedWidth: 64,
     stylish: props.stylish,
   });
@@ -173,45 +113,70 @@ const DefaultHeader: React.FC<HeaderViewProps & PrivateSiderMenuProps> = (
   const className = clsx(propsClassName, hashId, baseClassName, {
     [`${baseClassName}-fixed-header`]: needFixedHeader,
     [`${baseClassName}-fixed-header-scroll`]: isFixedHeaderScroll,
+    [`${baseClassName}-mix`]: layout === 'mix',
     [`${baseClassName}-fixed-header-action`]: !collapsed,
     [`${baseClassName}-top-menu`]: isTop,
     [`${baseClassName}-header`]: true,
     [`${baseClassName}-stylish`]: !!props.stylish,
   });
 
-  return (
-    <>
-      <ConfigProvider
-        theme={{
-          hashed: isNeedOpenHash(),
-          components: {
-            Layout: {
-              headerBg: 'transparent',
-              bodyBg: 'transparent',
+  if (layout === 'side' && !isMobile) return null;
+  return stylish.wrapSSR(
+    wrapSSR(
+      <>
+        <ConfigProvider
+          theme={{
+            components: {
+              Layout: {
+                headerBg: 'transparent',
+                bodyBg: 'transparent',
+              },
             },
-          },
-        }}
-      >
-        {needFixedHeader && (
-          <Header
-            style={{
-              height: headerHeight,
-              lineHeight: `${headerHeight}px`,
-              backgroundColor: 'transparent',
-              zIndex: 19,
-              ...style,
-            }}
-          />
-        )}
-        <Header
-          className={className}
-          style={style}
-          data-testid="pro-layout-header"
+          }}
         >
-          {renderContent()}
-        </Header>
-      </ConfigProvider>
-    </>
+          {needFixedHeader && (
+            <Header
+              style={{
+                height,
+                lineHeight: `${height}px`,
+                backgroundColor: 'transparent',
+                zIndex: 19,
+                ...style,
+              }}
+            />
+          )}
+          <Header
+            className={className}
+            // Static CSS cannot know instance tokens. A separate antd style
+            // cache can also leave its base rules outside the Pro layer.
+            style={
+              layer || context.theme?.zeroRuntime
+                ? {
+                    ...getLayoutStyle(
+                      {
+                        height,
+                        lineHeight: `${height}px`,
+                        padding: 0,
+                        backgroundColor: isFixedHeaderScroll
+                          ? header?.colorBgScrollHeader
+                          : header?.colorBgHeader,
+                      },
+                      props.stylish,
+                      styleToken ?? token,
+                      baseClassName,
+                      64,
+                    ),
+                    ...style,
+                  }
+                : style
+            }
+            data-testid="pro-layout-header"
+          >
+            {renderContent()}
+          </Header>
+        </ConfigProvider>
+      </>,
+    ),
   );
 };
 

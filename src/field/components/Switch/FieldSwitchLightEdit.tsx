@@ -2,13 +2,13 @@ import { omit } from '@rc-component/util';
 import type { SwitchProps } from 'antd';
 import { Switch } from 'antd';
 import React from 'react';
-import { FieldLabel } from '../../../utils';
+import { FieldLabel } from '../../../utils/components/FieldLabel';
 import type { ProFieldFC } from '../../types';
 
 type Props = Parameters<
   ProFieldFC<{
     text: boolean;
-    fieldProps?: SwitchProps;
+    fieldProps?: SwitchProps & { variant?: string };
     variant?: 'outlined' | 'borderless' | 'filled';
   }>
 >[0] & {
@@ -20,7 +20,7 @@ export function FieldSwitchLightEdit(props: Props, ref: React.Ref<unknown>) {
 
   const editDom = (
     <Switch
-      ref={ref as React.Ref<any>}
+      ref={ref as React.Ref<React.ComponentRef<typeof import('antd').Switch>>}
       size="small"
       {...omit(fieldProps || {}, ['value'])}
       checked={fieldProps?.checked ?? fieldProps?.value}
@@ -47,7 +47,7 @@ export function FieldSwitchLightEdit(props: Props, ref: React.Ref<unknown>) {
   );
 
   if (formItemRender) {
-    return formItemRender(text, { mode, ...fieldProps }, dom);
+    return formItemRender(text, { ...fieldProps, mode }, dom);
   }
   return dom;
 }

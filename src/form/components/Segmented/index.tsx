@@ -1,7 +1,11 @@
 ﻿import type { SegmentedProps } from 'antd';
-import React from 'react';
-import { FieldSegmented } from '../../../field';
-import { ProConfigProvider } from '../../../provider';
+import React, { useContext, useMemo } from 'react';
+import { FieldSegmented } from '../../../field/FieldLoaders';
+import {
+  mergeFormValueTypeMap,
+  type ValueTypeRenderFallback,
+} from '../../../field/ValueTypeToComponent';
+import { ProConfigProvider, ProProvider } from '../../../provider';
 import type {
   ProFormFieldItemProps,
   ProFormFieldRemoteProps,
@@ -13,21 +17,36 @@ import ProFormField from '../Field';
  *
  * @param
  */
+
+const FALLBACK_VALUE_TYPE_MAP: Record<string, ValueTypeRenderFallback> = {
+  segmented: {
+    render: (text, props) => (
+      <FieldSegmented
+        {...props}
+        text={text as React.ComponentProps<typeof FieldSegmented>['text']}
+      />
+    ),
+    formItemRender: (text, props) => (
+      <FieldSegmented
+        {...props}
+        text={text as React.ComponentProps<typeof FieldSegmented>['text']}
+      />
+    ),
+  },
+};
+
 const ProFormSegmented: React.ForwardRefRenderFunction<
-  any,
+  unknown,
   ProFormFieldItemProps<SegmentedProps> & ProFormFieldRemoteProps
 > = ({ fieldProps, request, params, proFieldProps, ...rest }, ref) => {
+  const proContext = useContext(ProProvider);
+  const valueTypeMap = useMemo(
+    () =>
+      mergeFormValueTypeMap(proContext.valueTypeMap, FALLBACK_VALUE_TYPE_MAP),
+    [proContext.valueTypeMap],
+  );
   return (
-    <ProConfigProvider
-      valueTypeMap={{
-        segmented: {
-          render: (text, props) => <FieldSegmented {...props} text={text} />,
-          formItemRender: (text, props) => (
-            <FieldSegmented {...props} text={text} />
-          ),
-        },
-      }}
-    >
+    <ProConfigProvider valueTypeMap={valueTypeMap}>
       <ProFormField
         valueType="segmented"
         fieldProps={fieldProps}

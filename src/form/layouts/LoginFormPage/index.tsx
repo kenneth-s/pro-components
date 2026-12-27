@@ -71,9 +71,9 @@ export type LoginFormPageProps<T> = {
   otherStyle?: React.CSSProperties;
 } & Omit<ProFormProps<T>, 'title'>;
 
-export function LoginFormPage<T = Record<string, any>>(
+export function LoginFormPage<T = Record<string, unknown>>(
   props: Partial<LoginFormPageProps<T>>,
-) {
+): React.JSX.Element {
   const {
     logo,
     message,

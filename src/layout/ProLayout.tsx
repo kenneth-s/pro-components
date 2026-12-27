@@ -1,9 +1,6 @@
 import { omit, useControlledState, warning } from '@rc-component/util';
-import { getMatchMenu } from '@umijs/route-utils';
 import type { BreadcrumbProps, WatermarkProps } from 'antd';
 import { ConfigProvider, Layout } from 'antd';
-import type { AnyObject } from 'antd/lib/_util/type';
-import type { ItemType } from 'antd/lib/breadcrumb/Breadcrumb';
 import { clsx } from 'clsx';
 import type { CSSProperties } from 'react';
 import React, {
@@ -13,15 +10,17 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import useSWR, { useSWRConfig } from 'swr';
 import type { GenerateStyle, ProTokenType } from '../provider';
-import { ProConfigProvider, ProProvider, isNeedOpenHash } from '../provider';
-import {
-  isBrowser,
-  useBreakpoint,
-  useDocumentTitle,
-  useRefFunction,
-} from '../utils';
+import { ProConfigProvider, ProProvider } from '../provider';
+import type {
+  AnyObject,
+  BreadcrumbItemType as ItemType,
+} from '../utils/antdTypes';
+import { useDocumentTitle } from '../utils/hooks/useDocumentTitle';
+import { useRefFunction } from '../utils/hooks/useRefFunction';
+import { useRequestData } from '../utils/hooks/useRequestData';
+import { isBrowser } from '../utils/isBrowser';
+import { useBreakpoint } from '../utils/useMediaQuery';
 import { Logo } from './assert/Logo';
 import { DefaultFooter as Footer } from './components/Footer';
 import type { HeaderViewProps } from './components/Header';
@@ -30,15 +29,13 @@ import { PageLoading } from './components/PageLoading';
 import { SiderMenu } from './components/SiderMenu';
 import type { SiderMenuProps } from './components/SiderMenu/SiderMenu';
 import type { SiderMenuToken } from './components/SiderMenu/style';
-import type { ProLayoutNavMenuSelectInfo } from './components/SiderMenu/types';
 import { RouteContext } from './context/RouteContext';
 import type { ProSettings } from './defaultSettings';
 import { defaultSettings } from './defaultSettings';
 import type { GetPageTitleProps } from './getPageTitle';
 import { getPageTitleInfo } from './getPageTitle';
 import type { LocaleType } from './locales';
-import { gLocaleObject } from './locales';
-import { proLayoutVar, useStyle } from './style';
+import { useStyle } from './style';
 import type {
   MenuDataItem,
   MessageDescriptor,
@@ -48,6 +45,7 @@ import type {
 import type { BreadcrumbProLayoutProps } from './utils/getBreadcrumbProps';
 import { getBreadcrumbProps } from './utils/getBreadcrumbProps';
 import { getMenuData } from './utils/getMenuData';
+import { createMenuMatcher } from './utils/routeUtils';
 import { useCurrentMenuLayoutProps } from './utils/useCurrentMenuLayoutProps';
 import { clearMenuItem } from './utils/utils';
 import { WrapContent } from './WrapContent';
@@ -75,40 +73,7 @@ type GlobalTypes = Omit<
   'collapsed'
 >;
 
-/** ProLayout 根 props 上的 `layout`；含历史 `mix`（运行时按 `side` 处理） */
-export type ProLayoutLayoutMode = 'side' | 'top' | 'mix';
-
-const menuLayoutForPureSettings = (
-  layout: ProLayoutLayoutMode | undefined,
-): NonNullable<ProSettings['layout']> =>
-  layout === 'mix' || layout === undefined ? 'side' : layout;
-
-/** `menuRender` 回调首参：与 Header 一致，不含历史 `mix` */
-export type ProLayoutMenuRenderCallbackProps = Omit<
-  ProLayoutProps,
-  'layout'
-> & {
-  layout?: NonNullable<ProSettings['layout']>;
-};
-
-const toMenuRenderCallbackProps = (
-  p: ProLayoutProps,
-): ProLayoutMenuRenderCallbackProps => ({
-  ...p,
-  layout: menuLayoutForPureSettings(p.layout),
-});
-
-export type ProLayoutProps = Omit<GlobalTypes, 'layout'> & {
-  /**
-   * @name layout 的布局方式（根组件）
-   */
-  layout?: ProLayoutLayoutMode;
-  /** 受控菜单选中项 */
-  selectedKeys?: string[];
-  /** 受控子菜单展开项，`false` 表示非受控 */
-  openKeys?: WithFalse<string[]>;
-  /** 菜单项选中时回调（自研菜单与历史 antd Menu 行为对齐） */
-  onSelect?: (info: ProLayoutNavMenuSelectInfo) => void;
+export type ProLayoutProps = GlobalTypes & {
   stylish?: {
     header?: GenerateStyle<SiderMenuToken>;
     sider?: GenerateStyle<SiderMenuToken>;
@@ -158,11 +123,13 @@ export type ProLayoutProps = Omit<GlobalTypes, 'layout'> & {
   loading?: boolean;
 
   /**
-   * @name layout
+   * @name 当前未生效：运行时不会读取这个属性。传入 formatMessage 时，菜单和标题优先使用该函数；
+   * 未传入时，菜单和标题使用自身的默认值（如路由的 name）。SettingDrawer 的内置消息表
+   * 按 localStorage.umi_locale → window.g_locale → navigator.language 的顺序自动探测，
+   * 与 LocaleType 的取值完全匹配才生效，未匹配时回退到 zh-CN。
    *
-   * @description "zh-CN" | "zh-TW" | "en-US" | "it-IT" | "ko-KR"
-   * @example 中文 layout="zh-CN"
-   * @example 英文 layout="en-US"
+   * @example SettingDrawer 使用中文 localStorage.setItem('umi_locale', 'zh-CN')
+   * @example SettingDrawer 使用英文 localStorage.setItem('umi_locale', 'en-US')
    */
   locale?: LocaleType;
 
@@ -241,7 +208,7 @@ export type ProLayoutProps = Omit<GlobalTypes, 'layout'> & {
 
   /**
    * @name 处理每个面包屑的配置，需要直接返回 dom
-   * @description (route: Route, params: any, routes: Array<Route>, paths: Array<string>) => React.ReactNode
+   * @description (route: Route, params: unknown, routes: Array<Route>, paths: Array<string>) => React.ReactNode
    *
    * @example 设置 disabled： itemRender={(route, params, routes, paths) => { return <Button disabled>{route.breadcrumbName}</Button> }}
    * @example 拼接 path： itemRender={(route, params, routes, paths) => { return <a href={paths.join('/')}>{route.breadcrumbName}</a> }}
@@ -288,7 +255,7 @@ export type ProLayoutProps = Omit<GlobalTypes, 'layout'> & {
    *
    * @example ErrorBoundary={MyErrorBoundary}
    */
-  ErrorBoundary?: React.ComponentClass<any, any> | boolean;
+  ErrorBoundary?: React.ComponentType<React.PropsWithChildren> | boolean;
 
   /**
    * @name  侧边菜单的类型, menu.type 的快捷方式
@@ -313,7 +280,6 @@ const headerRender = (
     <Header
       matchMenuKeys={matchMenuKeys}
       {...props}
-      layout={menuLayoutForPureSettings(props.layout)}
       stylish={props.stylish?.header}
     />
   );
@@ -348,15 +314,13 @@ const renderSiderMenu = (
   let { menuData } = props;
 
   /** 如果是分割菜单模式，需要专门实现一下 */
-  if (splitMenus && openKeys !== false && !isMobile) {
+  if (splitMenus && (openKeys !== false || layout === 'mix') && !isMobile) {
     const [key] = selectedKeys || matchMenuKeys;
     if (key) {
-      const selectedItem = props.menuData?.find((item) => item.key === key);
-      const children = selectedItem?.children || [];
       menuData =
-        children.length > 0 ? children : selectedItem ? [selectedItem] : [];
+        props.menuData?.find((item) => item.key === key)?.children || [];
     } else {
-      menuData = props.menuData || [];
+      menuData = [];
     }
   }
   // 这里走了可以少一次循环
@@ -365,8 +329,7 @@ const renderSiderMenu = (
   if (
     clearMenuData &&
     clearMenuData?.length < 1 &&
-    !splitMenus &&
-    suppressSiderWhenMenuEmpty
+    (splitMenus || suppressSiderWhenMenuEmpty)
   ) {
     return null;
   }
@@ -375,7 +338,6 @@ const renderSiderMenu = (
       <SiderMenu
         matchMenuKeys={matchMenuKeys}
         {...props}
-        layout={menuLayoutForPureSettings(props.layout)}
         hide
         stylish={props.stylish?.sider}
       />
@@ -386,14 +348,13 @@ const renderSiderMenu = (
     <SiderMenu
       matchMenuKeys={matchMenuKeys}
       {...props}
-      layout={menuLayoutForPureSettings(props.layout)}
       // 这里走了可以少一次循环
       menuData={clearMenuData}
       stylish={props.stylish?.sider}
     />
   );
   if (menuRender) {
-    return menuRender(toMenuRenderCallbackProps(props), defaultDom);
+    return menuRender(props, defaultDom);
   }
 
   return defaultDom;
@@ -447,10 +408,9 @@ const getPaddingInlineStart = (
   hasLeftPadding: boolean,
   collapsed: boolean | undefined,
   siderWidth: number,
-  collapsedWidth: number,
 ): number | undefined => {
   if (hasLeftPadding) {
-    return collapsed ? collapsedWidth : siderWidth;
+    return collapsed ? 64 : siderWidth;
   }
   return 0;
 };
@@ -482,13 +442,9 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
 
   const siderWidth = useMemo(() => {
     if (propsSiderWidth) return propsSiderWidth;
-    return 240;
-  }, [propsSiderWidth]);
-
-  const actionsPlacement = props.actionsPlacement ?? (props.layout === 'top' ? 'header' : 'sider');
-
-  const menuCollapsedWidth =
-    menu?.collapsedWidth ?? defaultSettings.menu!.collapsedWidth!;
+    if (props.layout === 'mix') return 215;
+    return 256;
+  }, [props.layout, propsSiderWidth]);
 
   const context = useContext(ConfigProvider.ConfigContext);
 
@@ -514,8 +470,9 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
 
   /**
    * 处理国际化相关 formatMessage
-   * 如果有用户配置的以用户为主
-   * 如果没有用自己实现的
+   * 如果有用户配置的以用户为主。没有时使用调用方给出的默认值，
+   * 不在这里引入 SettingDrawer 的语言资源，未使用 SettingDrawer 的
+   * 应用因此不会打包这些文案。
    */
   const formatMessage = useCallback(
     ({
@@ -533,19 +490,19 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
           ...restParams,
         });
       }
-      const locales = gLocaleObject();
-      return locales[id] ? locales[id] : (defaultMessage as string);
+      void id;
+      return defaultMessage as string;
     },
     [propsFormatMessage],
   );
 
-  const { data, mutate, isValidating } = useSWR(
-    [defaultId, menu?.params],
-    async ([, params]) => {
+  const { data, mutate, isValidating, remove } = useRequestData({
+    key: [defaultId, menu?.params],
+    fetcher: async () => {
       menuOnLoadingChange(true);
       try {
         const menuDataItems = await menu?.request?.(
-          params || {},
+          menu?.params || {},
           route?.children || route?.routes || [],
         );
         return menuDataItems;
@@ -553,37 +510,33 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
         menuOnLoadingChange(false);
       }
     },
-    {
-      revalidateOnFocus: false,
-      shouldRetryOnError: false,
-      revalidateOnReconnect: false,
-    },
-  );
+  });
 
   const menuLoading =
     menu?.loading ?? (menu?.request ? isValidating : menuLoadingState);
 
-  const { cache } = useSWRConfig();
-  useEffect(() => {
-    return () => {
-      if (cache instanceof Map) cache.delete(defaultId);
-    };
-  }, []);
-
-  const routeListForMenu = useMemo(() => {
-    if (menu?.request) {
-      return data ?? route?.children ?? route?.routes ?? [];
-    }
-    return route?.children || route?.routes || [];
-  }, [menu?.request, data, route?.children, route?.routes]);
+  useEffect(() => () => remove(), [remove]);
 
   const menuInfoData = useMemo<{
     breadcrumb?: Record<string, MenuDataItem>;
     breadcrumbMap?: Map<string, MenuDataItem>;
     menuData?: MenuDataItem[];
   }>(
-    () => getMenuData(routeListForMenu, menu, formatMessage, menuDataRender),
-    [formatMessage, menu, menuDataRender, routeListForMenu],
+    () =>
+      getMenuData(
+        data || route?.children || route?.routes || [],
+        menu,
+        formatMessage,
+        menuDataRender,
+      ),
+    [
+      formatMessage,
+      menu?.locale,
+      menuDataRender,
+      data,
+      route?.children,
+      route?.routes,
+    ],
   );
 
   const { breadcrumb, breadcrumbMap, menuData = [] } = menuInfoData || {};
@@ -595,9 +548,10 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
       },
     };
   }
+  const matchMenu = useMemo(() => createMenuMatcher(menuData), [menuData]);
   const matchMenus = useMemo(() => {
-    return getMatchMenu(location.pathname || '/', menuData || [], true);
-  }, [location.pathname, menuData]);
+    return matchMenu(location.pathname || '/', true);
+  }, [location.pathname, matchMenu]);
 
   const matchMenuKeys = useMemo(
     () =>
@@ -615,17 +569,13 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
 
   const {
     fixSiderbar,
-    layout: propsLayoutRaw,
+    navTheme: _navTheme,
+    layout: propsLayout,
     ...rest
   } = {
     ...props,
     ...currentMenuLayoutProps,
   };
-
-  /** 历史 `mix` 已移除，按侧栏布局处理，避免旧配置直接失效 */
-  const propsLayout = menuLayoutForPureSettings(
-    propsLayoutRaw as ProLayoutLayoutMode | undefined,
-  );
 
   const colSize = useBreakpoint();
 
@@ -679,7 +629,6 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
       prefixCls,
       ...props,
       siderWidth,
-      actionsPlacement,
       ...currentMenuLayoutProps,
       formatMessage,
       breadcrumb,
@@ -688,7 +637,7 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
         type: siderMenuType || menu?.type,
         loading: menuLoading,
       },
-      layout: propsLayout,
+      layout: propsLayout as 'side',
     },
     ['className', 'style', 'breadcrumbRender'],
   );
@@ -756,7 +705,7 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
       : contextIsChildrenLayout;
 
   const proLayoutClassName = `${prefixCls}-layout`;
-  const { hashId } = useStyle(proLayoutClassName);
+  const { wrapSSR, hashId } = useStyle(proLayoutClassName);
 
   // gen className
   const className = clsx(
@@ -769,7 +718,6 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
       [`${proLayoutClassName}-top-menu`]: propsLayout === 'top',
       [`${proLayoutClassName}-is-children`]: isChildrenLayout,
       [`${proLayoutClassName}-fix-siderbar`]: fixSiderbar,
-      [`${proLayoutClassName}-fixed-header`]: rest.fixedHeader,
       [`${proLayoutClassName}-${propsLayout}`]: propsLayout,
     },
   );
@@ -779,16 +727,7 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
     !!hasLeftPadding,
     collapsed,
     siderWidth,
-    menuCollapsedWidth,
   );
-
-  /** 侧栏布局下固定顶栏只盖住主列，不铺满视口盖住侧栏 */
-  const fixedHeaderInsetStart = useMemo(() => {
-    if (propsLayout !== 'side' || !siderMenuDom || isMobile) {
-      return '0px';
-    }
-    return `${leftSiderWidth ?? 0}px`;
-  }, [propsLayout, siderMenuDom, isMobile, leftSiderWidth]);
 
   // siderMenuDom 为空的时候，不需要 padding
   const genLayoutStyle: CSSProperties = {
@@ -834,7 +773,7 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
     return null;
   }, [bgLayoutImgList]);
 
-  return (
+  return wrapSSR(
     <RouteContext.Provider
       value={{
         ...defaultProps,
@@ -861,36 +800,61 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
       {props.pure ? (
         <>{children}</>
       ) : (
-        <div
-          className={className}
-          data-testid="pro-layout"
-          style={
-            {
-              [proLayoutVar.fixedHeaderStart]: fixedHeaderInsetStart,
-            } as CSSProperties
-          }
-        >
+        <div className={className} data-testid="pro-layout">
           {bgImgStyleList || token.layout?.bgLayout ? (
-            <div
-              className={clsx(`${proLayoutClassName}-bg-list`, hashId)}
-              data-testid="pro-layout-bg-list"
-            >
+            <div className={clsx(`${proLayoutClassName}-bg-list`, hashId)}>
               {bgImgStyleList}
             </div>
           ) : null}
           <Layout
             style={{
               minHeight: '100%',
+              // hack style
               flexDirection: siderMenuDom ? 'row' : undefined,
               ...style,
             }}
           >
             <ConfigProvider
               theme={{
-                hashed: isNeedOpenHash(),
                 token: {
                   controlHeightLG:
                     token.layout?.sider?.menuHeight || token?.controlHeightLG,
+                },
+                components: {
+                  Menu: {
+                    itemBg:
+                      token.layout?.sider?.colorMenuBackground || 'transparent',
+                    subMenuItemBg:
+                      token.layout?.sider?.colorMenuBackground || 'transparent',
+                    itemBorderRadius: token.borderRadius,
+                    itemSelectedBg:
+                      token.layout?.sider?.colorBgMenuItemSelected ||
+                      token?.colorBgTextHover,
+                    itemHoverBg:
+                      token.layout?.sider?.colorBgMenuItemHover ||
+                      token?.colorBgTextHover,
+                    itemActiveBg:
+                      token.layout?.sider?.colorBgMenuItemActive ||
+                      token?.colorBgTextActive,
+                    horizontalItemSelectedBg:
+                      token.layout?.sider?.colorBgMenuItemSelected ||
+                      token?.colorBgTextHover,
+                    activeBarWidth: 0,
+                    activeBarHeight: 0,
+                    activeBarBorderWidth: 0,
+                    itemColor:
+                      token.layout?.sider?.colorTextMenu ||
+                      token?.colorTextSecondary,
+                    itemHoverColor:
+                      token.layout?.sider?.colorTextMenuItemHover ||
+                      'rgba(0, 0, 0, 0.85)', // 悬浮态
+                    itemSelectedColor:
+                      token.layout?.sider?.colorTextMenuSelected ||
+                      'rgba(0, 0, 0, 1)',
+                    popupBg: token?.colorBgElevated,
+                    darkSubMenuItemBg: 'transparent',
+                    darkPopupBg: token?.colorBgElevated,
+                  },
                 },
               }}
             >
@@ -899,7 +863,6 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
             <div
               style={genLayoutStyle}
               className={clsx(`${proLayoutClassName}-container`, hashId)}
-              data-testid="pro-layout-container"
             >
               {headerDom}
               <WrapContent
@@ -916,7 +879,6 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
               {hasFooterToolbar && (
                 <div
                   className={`${proLayoutClassName}-has-footer`}
-                  data-testid="pro-layout-has-footer"
                   style={{
                     height: 64,
                     marginBlockStart:
@@ -929,12 +891,19 @@ const BaseProLayout: React.FC<ProLayoutProps> = (props) => {
           </Layout>
         </div>
       )}
-    </RouteContext.Provider>
+    </RouteContext.Provider>,
   );
 };
 
 const ProLayout: React.FC<ProLayoutProps> = (props) => {
   const { colorPrimary } = props;
+
+  const darkProps =
+    props.navTheme !== undefined
+      ? {
+          dark: props.navTheme === 'realDark',
+        }
+      : {};
 
   return (
     <ConfigProvider
@@ -948,7 +917,11 @@ const ProLayout: React.FC<ProLayoutProps> = (props) => {
           : undefined
       }
     >
-      <ProConfigProvider token={props.token} prefixCls={props.prefixCls}>
+      <ProConfigProvider
+        {...darkProps}
+        token={props.token}
+        prefixCls={props.prefixCls}
+      >
         <BaseProLayout
           logo={<Logo />}
           {...defaultSettings}

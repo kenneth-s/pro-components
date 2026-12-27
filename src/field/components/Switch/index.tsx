@@ -1,6 +1,6 @@
 ﻿import type { SwitchProps } from 'antd';
 import React, { useMemo } from 'react';
-import { useIntl } from '../../../provider';
+import { useFieldIntl as useIntl } from '../../internal/useFieldIntl';
 import {
   isProFieldEditOrUpdateMode,
   isProFieldReadMode,
@@ -15,7 +15,7 @@ import { FieldSwitchRead } from './FieldSwitchRead';
  */
 const FieldSwitch: ProFieldFC<{
   text: boolean;
-  fieldProps?: SwitchProps;
+  fieldProps?: SwitchProps & { variant?: 'outlined' | 'borderless' | 'filled' };
   variant?: 'outlined' | 'borderless' | 'filled';
 }> = (
   {

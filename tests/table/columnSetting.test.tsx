@@ -1,4 +1,5 @@
-import { ProTable } from '@ant-design/pro-components';
+import { ProTable, type ColumnsState } from '@ant-design/pro-components';
+import DensityIcon from '../../src/table/components/ToolBar/DensityIcon';
 import {
   cleanup,
   createEvent,
@@ -6,18 +7,18 @@ import {
   render,
   waitFor,
 } from '@testing-library/react';
-import { act } from 'react';
+import { act, createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { waitForWaitTime } from '../util';
 import { columns } from './fixtures';
 
-function fireDragEvent(ele: HTMLElement, eventName: string, data: object) {
-  // @ts-ignore
+function fireDragEvent(
+  ele: HTMLElement,
+  eventName: keyof typeof createEvent,
+  data: object,
+) {
   const event = createEvent[eventName](ele);
-  Object.keys(data).forEach((key) => {
-    // @ts-ignore
-    event[key] = data[key];
-  });
+  Object.assign(event, data);
   fireEvent(ele, event);
 }
 
@@ -773,7 +774,7 @@ describe('Table ColumnSetting', () => {
 
     expect(onChange).toHaveBeenCalledTimes(2);
     // 重置后 onChange 回调收到的 columnsState 应反映：name/age 隐藏、option 显示
-    const lastCallArg = (onChange.mock as any).lastCall[0];
+    const lastCallArg = onChange.mock.lastCall![0];
     expect(lastCallArg).toEqual({
       age: { show: false },
       name: { show: false },
@@ -864,7 +865,7 @@ describe('Table ColumnSetting', () => {
     });
     // 重置后 onChange 回调收到的 columnsState 应包含 4 列（name/name2/name3/option-fallback-key="3"）
     // 每列均为显示状态，且 disable/fixed 字段为 undefined
-    const lastCallArg = (onChange.mock as any).lastCall[0];
+    const lastCallArg = onChange.mock.lastCall![0];
     expect(Object.keys(lastCallArg).sort()).toEqual([
       '3',
       'name',
@@ -1180,6 +1181,61 @@ describe('Table ColumnSetting', () => {
     await waitForWaitTime(1000);
   });
 
+  it('🎏 columnSetting drag should preserve fixed state for array dataIndex', async () => {
+    const onChange = vi.fn<(map: Record<string, ColumnsState>) => void>();
+    const html = render(
+      <ProTable
+        size="small"
+        columnsState={{ onChange }}
+        columns={[
+          {
+            title: 'Nested name',
+            dataIndex: ['test', 'name'],
+            fixed: 'left',
+          },
+          { title: 'Created at', dataIndex: 'createdAt' },
+          { title: 'Updated at', dataIndex: 'updatedAt' },
+        ]}
+        dataSource={[{ key: 1, test: { name: 'ProComponents' } }]}
+        rowKey="key"
+      />,
+    );
+
+    await waitForWaitTime(200);
+    act(() => {
+      html.baseElement
+        .querySelector<HTMLDivElement>(
+          '.ant-pro-table-list-toolbar-setting-item .anticon-setting',
+        )
+        ?.click();
+    });
+    await waitForWaitTime(300);
+
+    const nodes = html.baseElement.querySelectorAll<HTMLDivElement>(
+      '.ant-tree-treenode > .ant-tree-node-content-wrapper',
+    );
+    act(() => {
+      fireDragEvent(nodes[1], 'dragStart', { clientX: 500, clientY: 500 });
+    });
+    await waitForWaitTime(200);
+    act(() => {
+      fireDragEvent(nodes[2], 'dragEnter', { clientX: 400, clientY: 600 });
+    });
+    await waitForWaitTime(200);
+    act(() => {
+      fireDragEvent(nodes[2], 'dragOver', { clientX: 400, clientY: 600 });
+    });
+    await waitForWaitTime(200);
+    act(() => {
+      fireEvent.drop(nodes[2]);
+    });
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const lastColumnsState = onChange.mock.lastCall![0];
+    expect(lastColumnsState['test-name']).toMatchObject({ fixed: 'left' });
+    expect(lastColumnsState['test,name']).toBeUndefined();
+  });
+
   it('🎏 columnSetting support hideInSetting', async () => {
     const html = render(
       <ProTable
@@ -1350,6 +1406,14 @@ describe('Table ColumnSetting', () => {
     });
 
     expect(onChange).toHaveBeenCalledWith('middle');
+  });
+
+  it('DensityIcon forwards its ref to the trigger element', () => {
+    const ref = createRef<HTMLSpanElement>();
+
+    render(<DensityIcon ref={ref} />);
+
+    expect(ref.current?.tagName).toBe('SPAN');
   });
 
   it('🎏 columnSetting ellipsis support showTitle', async () => {
@@ -1641,6 +1705,65 @@ describe('Table ColumnSetting', () => {
     ).toBeNull();
   });
 
+  it('🐛 #9225 rechecking a nested child restores its parent column', async () => {
+    const html = render(
+      <ProTable
+        size="small"
+        columns={[
+          {
+            title: 'Time',
+            key: 'time',
+            children: [
+              { title: 'Created at', key: 'createdAt', dataIndex: 'createdAt' },
+              { title: 'Updated at', key: 'updatedAt', dataIndex: 'updatedAt' },
+            ],
+          },
+        ]}
+        dataSource={[{ key: 1, createdAt: 'created', updatedAt: 'updated' }]}
+        rowKey="key"
+      />,
+    );
+
+    await waitForWaitTime(200);
+    act(() => {
+      html.baseElement
+        .querySelector<HTMLElement>(
+          '.ant-pro-table-list-toolbar-setting-item .anticon-setting',
+        )
+        ?.click();
+    });
+    await waitForWaitTime(200);
+
+    act(() => {
+      html.baseElement
+        .querySelector<HTMLInputElement>(
+          '.ant-pro-table-column-setting-title .ant-checkbox-input',
+        )
+        ?.click();
+    });
+    await waitForWaitTime(200);
+
+    act(() => {
+      html.baseElement
+        .querySelector<HTMLElement>('.ant-tree-switcher')
+        ?.click();
+    });
+    await waitForWaitTime(200);
+
+    const treeNodes = html.baseElement.querySelectorAll<HTMLElement>(
+      '.ant-tree-list-holder-inner .ant-tree-treenode',
+    );
+    act(() => {
+      treeNodes[1]?.querySelector<HTMLElement>('.ant-tree-checkbox')?.click();
+    });
+    await waitForWaitTime(200);
+
+    const tableHeader = html.baseElement.querySelector('.ant-table-thead');
+    expect(tableHeader).toHaveTextContent('Time');
+    expect(tableHeader).toHaveTextContent('Created at');
+    expect(tableHeader).not.toHaveTextContent('Updated at');
+  });
+
   // P0-1：父组件动态更新 columnsState.value 后，点重置应回到新值而非 mount 时的旧值
   it('🎏 columnSetting reset should reflect latest columnsState.value after parent rerender', async () => {
     const onChange = vi.fn();
@@ -1705,7 +1828,62 @@ describe('Table ColumnSetting', () => {
 
     // 重置后应回到父组件最新传入的 value（name: show=false），而非 mount 时的旧值（name: show=true）
     expect(onChange).toHaveBeenCalled();
-    const lastCallArg = (onChange.mock as any).lastCall?.[0];
+    const lastCallArg = onChange.mock.lastCall?.[0];
     expect(lastCallArg?.name?.show).toBe(false);
+  });
+
+  // 验证 https://github.com/ant-design/pro-components/issues/9556
+  // 固定列后 order 应按固定分组重新分配
+  it('🎏 columnSetting pin column should reorder order values by fixed group', async () => {
+    const onChange = vi.fn();
+    const html = render(
+      <ProTable
+        size="small"
+        columnsState={{ onChange }}
+        columns={[
+          { title: 'Col1', key: 'col1', dataIndex: 'col1' },
+          { title: 'Col2', key: 'col2', dataIndex: 'col2' },
+          { title: 'Col3', key: 'col3', dataIndex: 'col3' },
+        ]}
+        dataSource={[{ key: 1, col1: 'a', col2: 'b', col3: 'c' }]}
+        rowKey="key"
+      />,
+    );
+
+    await waitForWaitTime(200);
+
+    // 打开列设置 Popover
+    act(() => {
+      html.baseElement
+        .querySelector<HTMLElement>(
+          '.ant-pro-table-list-toolbar-setting-item .anticon-setting',
+        )
+        ?.click();
+    });
+    await waitForWaitTime(200);
+
+    onChange.mockClear();
+
+    // 将 Col3 固定到左侧（点击第三个列项的「固定在列首」图标）
+    act(() => {
+      html.baseElement
+        .querySelectorAll<HTMLElement>(
+          '.ant-pro-table-column-setting-list .ant-pro-table-column-setting-list-item',
+        )[2]
+        ?.querySelector('.anticon-vertical-align-top')
+        ?.closest('span')
+        ?.click();
+    });
+    await waitForWaitTime(200);
+
+    // 固定 Col3 到左侧后：
+    // - Col3 应为 order=0（左组第一个）
+    // - Col1 应为 order=1
+    // - Col2 应为 order=2
+    const lastCallArg = onChange.mock.lastCall?.[0];
+    expect(lastCallArg?.col3?.fixed).toBe('left');
+    expect(lastCallArg?.col3?.order).toBe(0);
+    expect(lastCallArg?.col1?.order).toBe(1);
+    expect(lastCallArg?.col2?.order).toBe(2);
   });
 });

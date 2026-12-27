@@ -11,6 +11,21 @@ const skSK: ProLocale = {
       confirm: 'Potvrďte',
       itemUnit: 'Položky',
     },
+    compactFilter: {
+      placeholder: 'Kliknutím sem pridáte podmienky filtra',
+      add: 'Pridať filter',
+      expandAll: 'Zobraziť všetko',
+      noMore: 'Žiadne ďalšie podmienky filtra',
+      confirm: 'Potvrdiť',
+      cancel: 'Zrušiť',
+      selectAll: 'Vybrať všetko',
+      clear: 'Vymazať',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'Odporúčané',
+    },
   },
   tableForm: {
     search: 'Vyhladať',
@@ -73,6 +88,10 @@ const skSK: ProLocale = {
   switch: {
     open: 'otvoriť',
     close: 'zavrieť',
+  },
+  captcha: {
+    getCaptcha: 'Získať overovací kód',
+    retryAfter: 'Skúste znova o {count}s',
   },
 };
 

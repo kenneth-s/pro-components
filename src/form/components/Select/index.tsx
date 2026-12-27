@@ -1,10 +1,16 @@
-import type { SelectProps } from 'antd';
-import type { BaseOptionType } from 'antd/lib/cascader';
-import type { DefaultOptionType, RefSelectProps } from 'antd/lib/select';
-import React, { useContext } from 'react';
-import { FieldSelect } from '../../../field';
-import { ProConfigProvider } from '../../../provider';
+import type { RefSelectProps, SelectProps } from 'antd';
+import React, { useContext, useMemo } from 'react';
+import { FieldSelect } from '../../../field/FieldLoaders';
+import {
+  mergeFormValueTypeMap,
+  type ValueTypeRenderFallback,
+} from '../../../field/ValueTypeToComponent';
+import { ProConfigProvider, ProProvider } from '../../../provider';
 import { runFunction } from '../../../utils';
+import type {
+  BaseOptionType,
+  DefaultOptionType,
+} from '../../../utils/antdTypes';
 import FieldContext from '../../FieldContext';
 import type {
   ProFormFieldItemProps,
@@ -12,9 +18,26 @@ import type {
 } from '../../typing';
 import ProFormField from '../Field';
 
+const FALLBACK_VALUE_TYPE_MAP: Record<string, ValueTypeRenderFallback> = {
+  select: {
+    render: (text, props) => (
+      <FieldSelect
+        {...props}
+        text={text as React.ComponentProps<typeof FieldSelect>['text']}
+      />
+    ),
+    formItemRender: (text, props) => (
+      <FieldSelect
+        {...props}
+        text={text as React.ComponentProps<typeof FieldSelect>['text']}
+      />
+    ),
+  },
+};
+
 export type ProFormSelectProps<
-  ValueType = any,
-  OptionType extends BaseOptionType | DefaultOptionType = DefaultOptionType,
+  ValueType = unknown,
+  OptionType extends BaseOptionType = DefaultOptionType,
 > = ProFormFieldItemProps<
   SelectProps<ValueType, OptionType> & {
     /**
@@ -29,12 +52,6 @@ export type ProFormSelectProps<
      * @default false
      */
     resetAfterSelect?: boolean;
-    /**
-     * 当搜索关键词发生变化时是否请求远程数据
-     *
-     * @default true
-     */
-    fetchDataOnSearch?: boolean;
   },
   RefSelectProps
 > & {
@@ -43,6 +60,14 @@ export type ProFormSelectProps<
   showSearch?: SelectProps<ValueType, OptionType>['showSearch'];
   readonly?: boolean;
   onChange?: SelectProps<ValueType, OptionType>['onChange'];
+  /**
+   * 当搜索关键词发生变化时是否请求远程数据
+   *
+   * 设为 false 时仅在初始化拉取一次全量数据，后续搜索走本地过滤
+   *
+   * @default true
+   */
+  fetchDataOnSearch?: boolean;
 } & ProFormFieldRemoteProps;
 
 /**
@@ -60,7 +85,10 @@ export type ProFormSelectProps<
  * @param rest
  * @param ref
  */
-const ProFormSelectComponents = <T, OptionType extends BaseOptionType = any>(
+const ProFormSelectComponents = <
+  T,
+  OptionType extends BaseOptionType = DefaultOptionType,
+>(
   {
     fieldProps,
     children,
@@ -71,23 +99,21 @@ const ProFormSelectComponents = <T, OptionType extends BaseOptionType = any>(
     request,
     showSearch,
     options,
+    fetchDataOnSearch,
     ...rest
   }: ProFormSelectProps<T, OptionType>,
-  ref: any,
+  ref: React.ForwardedRef<unknown>,
 ) => {
   const context = useContext(FieldContext);
+  const proContext = useContext(ProProvider);
+  const valueTypeMap = useMemo(
+    () =>
+      mergeFormValueTypeMap(proContext.valueTypeMap, FALLBACK_VALUE_TYPE_MAP),
+    [proContext.valueTypeMap],
+  );
   return (
-    <ProConfigProvider
-      valueTypeMap={{
-        select: {
-          render: (text, props) => <FieldSelect {...props} text={text} />,
-          formItemRender: (text, props) => (
-            <FieldSelect {...props} text={text} />
-          ),
-        },
-      }}
-    >
-      <ProFormField<any>
+    <ProConfigProvider valueTypeMap={valueTypeMap}>
+      <ProFormField<unknown>
         valueEnum={runFunction(valueEnum)}
         request={request}
         params={params}
@@ -98,9 +124,10 @@ const ProFormSelectComponents = <T, OptionType extends BaseOptionType = any>(
             options,
             mode,
             showSearch,
+            fetchDataOnSearch,
             getPopupContainer: context.getPopupContainer,
             ...fieldProps,
-          } as SelectProps<any>
+          } as SelectProps & Record<string, unknown>
         }
         ref={ref}
         proFieldProps={proFieldProps}
@@ -112,7 +139,7 @@ const ProFormSelectComponents = <T, OptionType extends BaseOptionType = any>(
   );
 };
 
-const SearchSelect = React.forwardRef<any, ProFormSelectProps<any>>(
+const SearchSelect = React.forwardRef<unknown, ProFormSelectProps>(
   (
     {
       fieldProps,
@@ -123,13 +150,15 @@ const SearchSelect = React.forwardRef<any, ProFormSelectProps<any>>(
       valueEnum,
       request,
       options,
+      fetchDataOnSearch,
       ...rest
     },
     ref,
   ) => {
     const finalMode = fieldProps?.mode || mode || 'multiple';
-    const props: Omit<SelectProps<any>, 'options'> & {
+    const props: Omit<SelectProps, 'options'> & {
       options?: ProFormSelectProps['options'];
+      fetchDataOnSearch?: boolean;
     } = {
       options,
       labelInValue: true,
@@ -137,25 +166,21 @@ const SearchSelect = React.forwardRef<any, ProFormSelectProps<any>>(
       suffixIcon: null,
       autoClearSearchValue: true,
       optionLabelProp: 'label',
+      fetchDataOnSearch,
       ...fieldProps,
       mode:
         finalMode === 'single' ? undefined : (finalMode as 'multiple' | 'tags'), // 确保mode正确设置
     };
     const context = useContext(FieldContext);
+    const proContext = useContext(ProProvider);
+    const valueTypeMap = useMemo(
+      () =>
+        mergeFormValueTypeMap(proContext.valueTypeMap, FALLBACK_VALUE_TYPE_MAP),
+      [proContext.valueTypeMap],
+    );
     return (
-      <ProConfigProvider
-        valueTypeMap={{
-          select: {
-            render: (text, valueTypeProps) => (
-              <FieldSelect {...valueTypeProps} text={text} />
-            ),
-            formItemRender: (text, valueTypeProps) => (
-              <FieldSelect {...valueTypeProps} text={text} />
-            ),
-          },
-        }}
-      >
-        <ProFormField<any>
+      <ProConfigProvider valueTypeMap={valueTypeMap}>
+        <ProFormField<unknown>
           valueEnum={runFunction(valueEnum)}
           request={request}
           params={params}
@@ -178,30 +203,30 @@ const SearchSelect = React.forwardRef<any, ProFormSelectProps<any>>(
 
 const ProFormSelect = React.forwardRef(ProFormSelectComponents) as <
   T,
-  OptionType extends BaseOptionType = any,
+  OptionType extends BaseOptionType = DefaultOptionType,
 >(
   props: ProFormSelectProps<T, OptionType>,
 ) => React.ReactElement;
 
 const ProFormSearchSelect = SearchSelect as <
   T,
-  OptionType extends BaseOptionType = any,
+  OptionType extends BaseOptionType = DefaultOptionType,
 >(
   props: ProFormSelectProps<T, OptionType>,
 ) => React.ReactElement;
 
 const WrappedProFormSelect = ProFormSelect as (<
   T,
-  OptionType extends BaseOptionType = any,
+  OptionType extends BaseOptionType = DefaultOptionType,
 >(
   props: ProFormSelectProps<T, OptionType>,
 ) => React.ReactElement) & {
+  displayName?: string;
   SearchSelect: typeof ProFormSearchSelect;
 };
 
 WrappedProFormSelect.SearchSelect = ProFormSearchSelect;
 
-// @ts-ignore
 WrappedProFormSelect.displayName = 'ProFormComponent';
 
 export default WrappedProFormSelect;

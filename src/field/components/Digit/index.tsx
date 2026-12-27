@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { useIntl } from '../../../provider';
+import { useFieldIntl as useIntl } from '../../internal/useFieldIntl';
 import {
   isProFieldEditOrUpdateMode,
   isProFieldReadMode,
@@ -14,7 +14,12 @@ export type { FieldDigitProps };
 /**
  * 数字组件
  */
-const FieldDigit: ProFieldFC<FieldDigitProps> = (
+const FieldDigit: ProFieldFC<
+  FieldDigitProps,
+  import('antd').InputNumberProps<string | number> & {
+    intlProps?: Intl.NumberFormatOptions;
+  }
+> = (
   { text, mode: type, render, placeholder, formItemRender, fieldProps },
   ref,
 ) => {

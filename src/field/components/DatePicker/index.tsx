@@ -1,7 +1,7 @@
 ﻿import dayjs from 'dayjs';
 import weekOfYear from 'dayjs/plugin/weekOfYear';
 import React, { useState } from 'react';
-import { useIntl } from '../../../provider';
+import { useFieldIntl as useIntl } from '../../internal/useFieldIntl';
 import {
   isProFieldEditOrUpdateMode,
   isProFieldReadMode,
@@ -23,7 +23,10 @@ const FieldDatePicker: ProFieldFC<
     showTime?: boolean;
     variant?: 'outlined' | 'borderless' | 'filled' | 'underlined';
     picker?: 'time' | 'date' | 'week' | 'month' | 'quarter' | 'year';
-  } & ProFieldLightProps
+  } & ProFieldLightProps,
+  Omit<import('antd').DatePickerProps, 'value'> & {
+    value?: import('antd').DatePickerProps['value'] | string;
+  }
 > = (
   {
     text,
@@ -37,6 +40,7 @@ const FieldDatePicker: ProFieldFC<
     fieldProps,
     picker,
     lightLabel,
+    popoverOpen,
     variant,
   },
   ref,
@@ -82,6 +86,7 @@ const FieldDatePicker: ProFieldFC<
         {
           ...editProps,
           lightLabel,
+          popoverOpen,
           open,
           setOpen,
         },

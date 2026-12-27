@@ -5,7 +5,7 @@ import {
   render,
   waitFor,
 } from '@testing-library/react';
-import { Form } from 'antd';
+import { App, Form } from 'antd';
 import React, { useState } from 'react';
 import {
   afterAll,
@@ -21,6 +21,13 @@ import type {
   RecordKey,
 } from '../../src/utils/useEditableArray';
 import { useEditableMap } from '../../src/utils/useEditableMap';
+
+const testWindow = window as typeof window & {
+  __editableUtils: ReturnType<typeof useEditableMap<TestRecordType>>;
+  __dataSource: TestRecordType;
+  __isEditableName: boolean;
+  __isEditableAge: boolean;
+};
 
 type TestRecordType = {
   name: string;
@@ -49,20 +56,20 @@ describe('useEditableMap', () => {
   /**
    * 测试组件：用于测试 useEditableMap
    */
-  const TestComponent: React.FC<{
+  const InnerComponent: React.FC<{
     onCancel?: (
       key: RecordKey,
       record: TestRecordType & { index?: number },
       originRow: TestRecordType & { index?: number },
       newLineConfig?: NewLineConfig<TestRecordType>,
-    ) => Promise<any | void>;
+    ) => Promise<unknown>;
     onSave?: (
       key: RecordKey,
       record: TestRecordType & { index?: number },
       originRow: TestRecordType & { index?: number },
-    ) => Promise<any | void>;
+    ) => Promise<unknown>;
     onValuesChange?: (
-      record: TestRecordType,
+      record: TestRecordType | undefined,
       dataSource: TestRecordType[],
     ) => void;
     onChange?: (
@@ -104,8 +111,8 @@ describe('useEditableMap', () => {
     });
 
     // 暴露到 window 上以便测试访问
-    (window as any).__editableUtils = editableUtils;
-    (window as any).__dataSource = dataSource;
+    testWindow.__editableUtils = editableUtils;
+    testWindow.__dataSource = dataSource;
 
     return (
       <Form>
@@ -147,7 +154,7 @@ describe('useEditableMap', () => {
           data-testid="check-editable-name"
           onClick={() => {
             const isEditable = editableUtils.isEditable('name');
-            (window as any).__isEditableName = isEditable;
+            testWindow.__isEditableName = isEditable;
           }}
         >
           Check Editable Name
@@ -156,7 +163,7 @@ describe('useEditableMap', () => {
           data-testid="check-editable-age"
           onClick={() => {
             const isEditable = editableUtils.isEditable('age');
-            (window as any).__isEditableAge = isEditable;
+            testWindow.__isEditableAge = isEditable;
           }}
         >
           Check Editable Age
@@ -164,6 +171,14 @@ describe('useEditableMap', () => {
       </Form>
     );
   };
+
+  const TestComponent: React.FC<React.ComponentProps<typeof InnerComponent>> = (
+    props,
+  ) => (
+    <App>
+      <InnerComponent {...props} />
+    </App>
+  );
 
   it('📝 应该正确初始化', () => {
     const wrapper = render(<TestComponent />);
@@ -189,7 +204,7 @@ describe('useEditableMap', () => {
     });
 
     await waitFor(() => {
-      expect((window as any).__isEditableName).toBe(true);
+      expect(testWindow.__isEditableName).toBe(true);
     });
   });
 
@@ -282,8 +297,8 @@ describe('useEditableMap', () => {
     });
 
     // 通过 actionRender 获取配置，然后手动调用 onCancel
-    const editableUtils = (window as any).__editableUtils;
-    const actionRender = editableUtils.actionRender('name');
+    const editableUtils = testWindow.__editableUtils;
+    editableUtils.actionRender('name');
 
     // actionRender 返回的是 React 元素数组，我们需要通过内部配置来访问 onCancel
     // 由于 useEditableMap 不直接暴露 onCancel，我们通过 actionRender 的配置来测试
@@ -323,7 +338,7 @@ describe('useEditableMap', () => {
     // 由于 useEditableMap 的 onSave 是内部函数，不直接暴露
     // 我们通过 actionRender 来测试，但这里我们主要测试数据源更新的逻辑
     // 实际使用中，onSave 是通过 actionRender 返回的按钮来触发的
-    const editableUtils = (window as any).__editableUtils;
+    const editableUtils = testWindow.__editableUtils;
 
     // 测试 actionRender 是否正常工作
     const actionRender = editableUtils.actionRender('name');
@@ -348,7 +363,7 @@ describe('useEditableMap', () => {
     });
 
     await waitFor(() => {
-      expect((window as any).__isEditableName).toBe(false);
+      expect(testWindow.__isEditableName).toBe(false);
     });
   });
 
@@ -487,7 +502,7 @@ describe('useEditableMap', () => {
     });
 
     // 通过 actionRender 获取保存按钮并触发保存操作
-    const editableUtils = (window as any).__editableUtils;
+    const editableUtils = testWindow.__editableUtils;
     const actionRender = editableUtils.actionRender('name');
 
     // actionRender 返回的是 React 元素数组：[save, delete, cancel]
@@ -540,7 +555,7 @@ describe('useEditableMap', () => {
     });
 
     // 通过 actionRender 获取取消按钮并触发取消操作
-    const editableUtils = (window as any).__editableUtils;
+    const editableUtils = testWindow.__editableUtils;
     const actionRender = editableUtils.actionRender('name');
 
     // actionRender 返回的是 React 元素数组：[save, delete, cancel]
@@ -597,7 +612,7 @@ describe('useEditableMap', () => {
     // 由于 useEditableMap 的 onSave 是内部函数，不直接暴露
     // 我们需要通过 actionRender 来测试，或者直接测试 setDataSource
     // 这里我们测试数据源更新的逻辑
-    const editableUtils = (window as any).__editableUtils;
+    const editableUtils = testWindow.__editableUtils;
 
     // 直接更新数据源来模拟保存操作
     act(() => {
@@ -620,7 +635,7 @@ describe('useEditableMap', () => {
       expect(wrapper.getByTestId('editable-keys').textContent).toBe('name');
     });
 
-    const editableUtils = (window as any).__editableUtils;
+    const editableUtils = testWindow.__editableUtils;
     const actionRender = editableUtils.actionRender('name');
 
     expect(Array.isArray(actionRender)).toBe(true);

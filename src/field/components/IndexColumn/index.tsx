@@ -1,7 +1,7 @@
 import { ConfigProvider } from 'antd';
 import { clsx } from 'clsx';
 import React, { useContext } from 'react';
-import { useStyle } from '../../../utils';
+import { useStyle } from '../../../provider/useStyle';
 
 /**
  * 默认的 index 列容器，提供一个好看的 index
@@ -9,36 +9,36 @@ import { useStyle } from '../../../utils';
  * @param param0
  */
 const IndexColumn: React.ForwardRefRenderFunction<
-  any,
+  HTMLDivElement,
   { border?: boolean; children: number }
 > = ({ border = false, children }, ref) => {
   const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
 
   const className = getPrefixCls('pro-field-index-column');
 
-  const { hashId } = useStyle('IndexColumn', (token) => {
-    const size = token.controlHeightXS + 2;
+  // css
+  const { wrapSSR, hashId } = useStyle('IndexColumn', () => {
     return {
       [`.${className}`]: {
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        width: size,
-        height: size,
+        width: '18px',
+        height: '18px',
         '&-border': {
-          color: token.colorTextLightSolid,
-          fontSize: token.fontSizeSM,
-          lineHeight: 1,
-          backgroundColor: token.colorTextSecondary,
-          borderRadius: size / 2,
+          color: '#fff',
+          fontSize: '12px',
+          lineHeight: '12px',
+          backgroundColor: '#314659',
+          borderRadius: '9px',
           '&.top-three': {
-            backgroundColor: token.colorTextQuaternary,
+            backgroundColor: '#979797',
           },
         },
       },
     };
   });
-  return (
+  return wrapSSR(
     <div
       ref={ref}
       className={clsx(className, hashId, {
@@ -47,7 +47,7 @@ const IndexColumn: React.ForwardRefRenderFunction<
       })}
     >
       {children}
-    </div>
+    </div>,
   );
 };
 

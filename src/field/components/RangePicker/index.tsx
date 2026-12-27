@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { useIntl } from '../../../provider';
+import { useFieldIntl as useIntl } from '../../internal/useFieldIntl';
 import {
   isProFieldEditOrUpdateMode,
   isProFieldReadMode,
@@ -20,7 +20,8 @@ const FieldRangePicker: ProFieldFC<
     variant?: 'outlined' | 'borderless' | 'filled' | 'underlined';
     showTime?: boolean;
     picker?: 'time' | 'date' | 'week' | 'month' | 'quarter' | 'year';
-  } & ProFieldLightProps
+  } & ProFieldLightProps,
+  import('antd/es/date-picker').RangePickerProps
 > = (
   {
     text,
@@ -33,6 +34,7 @@ const FieldRangePicker: ProFieldFC<
     formItemRender,
     showTime,
     lightLabel,
+    popoverOpen,
     variant: propsVariant,
     fieldProps,
   },
@@ -91,6 +93,7 @@ const FieldRangePicker: ProFieldFC<
         {
           ...editProps,
           lightLabel,
+          popoverOpen,
           open,
           setOpen,
         },

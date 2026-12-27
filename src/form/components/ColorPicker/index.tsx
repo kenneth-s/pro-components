@@ -1,17 +1,36 @@
-﻿import type { PopoverProps } from 'antd';
-import React from 'react';
-import { FieldColorPicker } from '../../../field';
-import { ProConfigProvider } from '../../../provider';
+﻿import type { ColorPickerProps, PopoverProps } from 'antd';
+import React, { useContext, useMemo } from 'react';
+import { FieldColorPicker } from '../../../field/FieldLoaders';
+import {
+  mergeFormValueTypeMap,
+  type ValueTypeRenderFallback,
+} from '../../../field/ValueTypeToComponent';
+import { ProConfigProvider, ProProvider } from '../../../provider';
 import type { ProFormFieldItemProps } from '../../typing';
 import ProFromField from '../Field';
 
-/** 使用宽松字段类型，避免 d.ts 生成时拉入 `@rc-component/color-picker` 导致 TS2742 */
-export type ProFormColorPickerProps = ProFormFieldItemProps<
-  Record<string, unknown>
-> & {
-  popoverProps?: PopoverProps;
-  colors?: string[];
+const FALLBACK_VALUE_TYPE_MAP: Record<string, ValueTypeRenderFallback> = {
+  color: {
+    render: (text, props) => (
+      <FieldColorPicker
+        {...props}
+        text={text as React.ComponentProps<typeof FieldColorPicker>['text']}
+      />
+    ),
+    formItemRender: (text, props) => (
+      <FieldColorPicker
+        {...props}
+        text={text as React.ComponentProps<typeof FieldColorPicker>['text']}
+      />
+    ),
+  },
 };
+
+export type ProFormColorPickerProps =
+  ProFormFieldItemProps<ColorPickerProps> & {
+    popoverProps?: PopoverProps;
+    colors?: string[];
+  };
 
 /**
  * 颜色选择组件
@@ -19,20 +38,17 @@ export type ProFormColorPickerProps = ProFormFieldItemProps<
  * @param
  */
 const ProFormColorPicker: React.ForwardRefRenderFunction<
-  any,
+  unknown,
   ProFormColorPickerProps
 > = ({ fieldProps, popoverProps, proFieldProps, colors, ...rest }, ref) => {
+  const proContext = useContext(ProProvider);
+  const valueTypeMap = useMemo(
+    () =>
+      mergeFormValueTypeMap(proContext.valueTypeMap, FALLBACK_VALUE_TYPE_MAP),
+    [proContext.valueTypeMap],
+  );
   return (
-    <ProConfigProvider
-      valueTypeMap={{
-        color: {
-          render: (text, props) => <FieldColorPicker {...props} text={text} />,
-          formItemRender: (text, props) => (
-            <FieldColorPicker {...props} text={text} />
-          ),
-        },
-      }}
-    >
+    <ProConfigProvider valueTypeMap={valueTypeMap}>
       <ProFromField
         valueType="color"
         fieldProps={{
@@ -53,8 +69,7 @@ const ProFormColorPicker: React.ForwardRefRenderFunction<
   );
 };
 
-export default React.forwardRef(
-  ProFormColorPicker,
-) as React.ForwardRefExoticComponent<
-  ProFormColorPickerProps & React.RefAttributes<any>
->;
+const ForwardedProFormColorPicker: React.ForwardRefExoticComponent<
+  ProFormColorPickerProps & React.RefAttributes<unknown>
+> = React.forwardRef(ProFormColorPicker);
+export default ForwardedProFormColorPicker;

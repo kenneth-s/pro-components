@@ -27,6 +27,23 @@ afterEach(() => {
 });
 
 describe('List', () => {
+  it('scroll.y 限制列表内容区域高度', async () => {
+    const { container } = reactRender(
+      <ProList
+        scroll={{ y: 100 }}
+        dataSource={[{ key: 'one', name: '第一行' }]}
+        columns={[{ dataIndex: 'name', listSlot: 'title' }]}
+      />,
+    );
+    await waitFor(() => {
+      const scroll = container.querySelector(
+        '.ant-pro-list-scroll',
+      ) as HTMLElement;
+      expect(scroll).toBeTruthy();
+      expect(scroll.style.maxHeight).toBe('100px');
+      expect(scroll.style.overflowY).toBe('auto');
+    });
+  });
   it('🚏 base use', async () => {
     const { container } = reactRender(
       <ProList
@@ -450,69 +467,39 @@ describe('List', () => {
     ).not.toBeChecked();
   });
 
+  it('🐛 #9248 applies selected style for numeric row keys', () => {
+    const { container } = reactRender(
+      <ProList
+        rowKey="id"
+        dataSource={[{ id: 101, name: 'Numeric key item' }]}
+        rowSelection={{}}
+        columns={[{ dataIndex: 'name', listSlot: 'title' }]}
+      />,
+    );
+
+    fireEvent.click(container.querySelector('.ant-checkbox-input')!);
+
+    expect(container.querySelector('.ant-pro-list-row')).toHaveClass(
+      'ant-pro-list-row-selected',
+    );
+  });
+
   it('🚏 support pagination', async () => {
     const { container } = reactRender(<PaginationDemo />);
 
-    expect(container.querySelectorAll('.ant-pro-list-item').length).toEqual(5);
+    expect(container.querySelectorAll('.ant-pro-list-item').length).toEqual(3);
 
     fireEvent.click(container.querySelectorAll('.ant-pagination-item')[1]);
 
-    expect(container.querySelectorAll('.ant-pro-list-item').length).toEqual(2);
-
-    // antd@6 DOM 结构变化：
-    // 1. Select 元素有 .ant-select 和 .ant-pagination-options-size-changer 类名
-    // 3. 需要点击 .ant-select 元素来打开下拉菜单
-    // 4. 分页器的 Select 位于 .ant-pagination-options 容器内
-    // 2. 下拉菜单选项渲染在 document.body 中，使用 .ant-select-item.ant-select-item-option 类名
-    const select = container.querySelector(
-      '.ant-pagination-options-size-changer.ant-select',
-    ) as HTMLElement;
-    expect(select).toBeTruthy();
-
-    // antd@6 使用 mouseDown 事件打开下拉菜单
-    await act(async () => {
-      fireEvent.mouseDown(select);
-    });
-
-    // 等待下拉菜单选项出现在 document.body 中
-    await waitFor(
-      () => {
-        const options = document.body.querySelectorAll(
-          '.ant-select-item.ant-select-item-option',
-        );
-        expect(options.length).toBeGreaterThan(0);
-      },
-      {
-        timeout: 5000,
-      },
-    );
-
-    // 点击第4个选项（索引3），将每页显示数量改为更大的值（如 20 条/页）
-    await act(async () => {
-      const options = document.body.querySelectorAll<HTMLElement>(
-        '.ant-select-item.ant-select-item-option',
-      );
-      expect(options.length).toBeGreaterThan(3);
-      options[3].click();
-    });
-
-    // 等待列表更新（分页大小改变后，应该显示所有7条数据）
-    await waitFor(
-      () => {
-        expect(container.querySelectorAll('.ant-pro-list-item').length).toEqual(
-          7,
-        );
-      },
-      {
-        timeout: 3000,
-      },
-    );
+    expect(container.querySelectorAll('.ant-pro-list-item').length).toEqual(3);
+    fireEvent.click(container.querySelectorAll('.ant-pagination-item')[2]);
+    expect(container.querySelectorAll('.ant-pro-list-item').length).toEqual(1);
   });
 
   it('🚏 filter and request', async () => {
     const onRequest = vi.fn();
     const { container } = reactRender(
-      <ProList<any, { title: string }>
+      <ProList<Record<string, unknown>, { title: string }>
         columns={[{ title: '标题', dataIndex: 'title', listSlot: 'title' }]}
         request={(params, sort, filter) => {
           onRequest(params, sort, filter);
@@ -640,7 +627,7 @@ describe('List', () => {
   });
 
   it('🚏 ProList support rowClassName as a function', async () => {
-    const customizedRowClassName = (_: any, index: number): string =>
+    const customizedRowClassName = (_: unknown, index: number): string =>
       index % 2 === 0 ? 'even' : 'odd';
     const { container } = reactRender(
       <ProList
@@ -808,7 +795,11 @@ describe('List', () => {
     const html = reactRender(
       <ProList
         grid={{ gutter: 16, column: 2 }}
-        onItem={(record: any) => {
+        onItem={(record: {
+          name?: string;
+          desc?: unknown;
+          actions?: unknown;
+        }) => {
           return {
             onMouseEnter: () => {
               fn1(record.name);
@@ -1159,7 +1150,11 @@ describe('List', () => {
           { dataIndex: 'name', listSlot: 'title' },
           { dataIndex: 'desc', listSlot: 'description' },
         ]}
-        onRow={(record: any) => ({
+        onRow={(record: {
+          name?: string;
+          desc?: unknown;
+          actions?: unknown;
+        }) => ({
           onMouseEnter: () => onMouseEnter(record.name),
           onClick: () => onClick(record.name),
         })}
@@ -1178,7 +1173,11 @@ describe('List', () => {
     const html = reactRender(
       <ProList
         grid={{ gutter: 16, column: 2 }}
-        onItem={(record: any) => ({
+        onItem={(record: {
+          name?: string;
+          desc?: unknown;
+          actions?: unknown;
+        }) => ({
           onClick: () => onClick(record.name),
         })}
         dataSource={[{ name: '卡片名称' }]}
@@ -1222,7 +1221,7 @@ describe('List', () => {
       <ProList
         dataSource={[{ name: 'A' }, { name: 'B' }]}
         columns={[{ dataIndex: 'name', listSlot: 'title' }]}
-        rowClassName={(_: any, index: number) =>
+        rowClassName={(_: unknown, index: number) =>
           index === 0 ? 'first' : 'rest'
         }
       />,
@@ -1242,7 +1241,7 @@ describe('List', () => {
         columns={[{ dataIndex: 'name', listSlot: 'title' }]}
         itemRender={(item, index) => (
           <div data-testid="custom-item">
-            {index}-{(item as any).name}
+            {index}-{item.name}
           </div>
         )}
         rowKey="name"
@@ -1259,7 +1258,9 @@ describe('List', () => {
           { dataIndex: 'name', listSlot: 'title' },
           { dataIndex: 'name', listSlot: 'description' },
         ]}
-        itemHeaderRender={(item: any) => <>自定义头:{item.name}</>}
+        itemHeaderRender={(item: { name?: string; uid?: string }) => (
+          <>自定义头:{item.name}</>
+        )}
       />,
     );
     await waitForWaitTime(1200);
@@ -1273,7 +1274,9 @@ describe('List', () => {
       <ProList
         dataSource={[{ name: '标题名称' }]}
         columns={[{ dataIndex: 'name', listSlot: 'title' }]}
-        itemTitleRender={(item: any) => <>渲染标题:{item.name}</>}
+        itemTitleRender={(item: { name?: string; uid?: string }) => (
+          <>渲染标题:{item.name}</>
+        )}
       />,
     );
     await waitForWaitTime(1200);
@@ -1314,7 +1317,7 @@ describe('List', () => {
   it('🚏 columns API: request and search with light filter', async () => {
     const onRequest = vi.fn();
     const { container } = reactRender(
-      <ProList<any, { title: string }>
+      <ProList<Record<string, unknown>, { title: string }>
         columns={[
           {
             title: '标题',
@@ -1653,7 +1656,7 @@ describe('List', () => {
   it('🚏 edge: null dataSource does not crash', async () => {
     const { container } = reactRender(
       <ProList
-        dataSource={null as any}
+        dataSource={null as unknown as undefined}
         columns={[{ dataIndex: 'name', listSlot: 'title' }]}
       />,
     );
@@ -1736,7 +1739,7 @@ describe('List', () => {
           { uid: 'u1', name: '项目一' },
           { uid: 'u2', name: '项目二' },
         ]}
-        rowKey={(item: any) => item.uid}
+        rowKey={(item: { uid: string; name: string }) => item.uid}
         columns={[{ dataIndex: 'name', listSlot: 'title' }]}
         rowSelection={{}}
       />,

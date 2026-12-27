@@ -2,14 +2,29 @@ import type { ProLocale } from './zh_CN';
 
 const zhTW: ProLocale = {
   moneySymbol: 'NT$',
-  deleteThisLine: '刪除此项',
-  copyThisLine: '複製此项',
+  deleteThisLine: '刪除此項',
+  copyThisLine: '複製此項',
   form: {
     lightFilter: {
       more: '更多篩選',
       clear: '清除',
       confirm: '確認',
       itemUnit: '項',
+    },
+    compactFilter: {
+      placeholder: '點擊此處新增篩選條件',
+      add: '新增篩選',
+      expandAll: '查看全部',
+      noMore: '沒有更多篩選條件了',
+      confirm: '確定',
+      cancel: '取消',
+      selectAll: '全選',
+      clear: '清除',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: '推薦',
     },
   },
   tableForm: {
@@ -73,6 +88,10 @@ const zhTW: ProLocale = {
   switch: {
     open: '打開',
     close: '關閉',
+  },
+  captcha: {
+    getCaptcha: '獲取驗證碼',
+    retryAfter: '{count} 秒後重新獲取',
   },
 };
 

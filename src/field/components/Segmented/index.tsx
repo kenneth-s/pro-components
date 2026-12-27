@@ -17,16 +17,10 @@ const FieldSegmented: ProFieldFC<
   {
     text: string;
     emptyText?: React.ReactNode;
-  } & FieldSelectProps
+  } & FieldSelectProps,
+  Partial<import('antd').SegmentedProps>
 > = (props, ref) => {
-  const {
-    mode,
-    render,
-    formItemRender,
-    fieldProps,
-    emptyText = '-',
-    ...rest
-  } = props;
+  const { mode, emptyText = '-' } = props;
 
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -46,8 +40,8 @@ const FieldSegmented: ProFieldFC<
   }
 
   const optionsValueEnum = options?.length
-    ? options?.reduce((pre: any, cur) => {
-        return { ...pre, [(cur.value as any) ?? '']: cur.label };
+    ? options?.reduce<Record<string, React.ReactNode>>((pre, cur) => {
+        return { ...pre, [String(cur.value ?? '')]: cur.label };
       }, {})
     : undefined;
 

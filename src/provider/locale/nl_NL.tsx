@@ -11,6 +11,21 @@ const nlNL: ProLocale = {
       confirm: 'Bevestigen',
       itemUnit: 'item',
     },
+    compactFilter: {
+      placeholder: 'Klik hier om filtervoorwaarden toe te voegen',
+      add: 'Filter toevoegen',
+      expandAll: 'Alles weergeven',
+      noMore: 'Geen verdere filtervoorwaarden',
+      confirm: 'OK',
+      cancel: 'Annuleren',
+      selectAll: 'Alles selecteren',
+      clear: 'Wissen',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'Aanbevolen',
+    },
   },
   tableForm: {
     search: 'Zoeken',
@@ -73,6 +88,10 @@ const nlNL: ProLocale = {
   switch: {
     open: 'Openen',
     close: 'Sluiten',
+  },
+  captcha: {
+    getCaptcha: 'Verificatiecode ophalen',
+    retryAfter: 'Opnieuw over {count}s',
   },
 };
 

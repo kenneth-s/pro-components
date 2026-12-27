@@ -1,18 +1,18 @@
 ﻿import { EditOutlined } from '@ant-design/icons';
 import { Space } from 'antd';
-import type { DescriptionsItemType } from 'antd/es/descriptions';
 import React from 'react';
 import type { ProCoreActionType, UseEditableMapUtilType } from '../utils';
 import { LabelIconTip, genCopyable } from '../utils';
+import type { DescriptionsItemType } from '../utils/antdTypes';
 import { FieldRender } from './FieldRender';
 import { getDataFromConfig } from './getDataFromConfig';
 import { resolveDescriptionsValueType } from './resolveValueType';
 import type { ProDescriptionsColumn } from './typing';
 
 export function schemaToDescriptionsItem(
-  items: ProDescriptionsColumn<any, any>[],
+  items: ProDescriptionsColumn[],
   entity: Record<string, unknown> | undefined,
-  action: ProCoreActionType<any>,
+  action: ProCoreActionType<{}, Partial<UseEditableMapUtilType>>,
   editableUtils?: UseEditableMapUtilType,
   emptyText?: React.ReactNode,
 ) {
@@ -60,11 +60,6 @@ export function schemaToDescriptionsItem(
 
       const Component = showEditIcon ? Space : React.Fragment;
 
-      const contentDom: React.ReactNode =
-        fieldMode === 'edit'
-          ? text
-          : genCopyable(text, item, text, defaultData);
-
       const key = restItem.key || restItem.label?.toString() || index;
       const label = (title || restItem.label || restItem.tooltip) && (
         <LabelIconTip
@@ -73,6 +68,25 @@ export function schemaToDescriptionsItem(
           ellipsis={item.ellipsis}
         />
       );
+      const fieldDom = (
+        <FieldRender
+          {...item}
+          key={item?.key}
+          dataIndex={item.dataIndex || index}
+          mode={fieldMode}
+          text={text}
+          valueType={valueType}
+          entity={row}
+          index={index}
+          emptyText={valueType === 'option' ? undefined : emptyText}
+          action={action}
+          editableUtils={editableUtils}
+        />
+      );
+      const renderedField =
+        fieldMode === 'edit'
+          ? fieldDom
+          : genCopyable(fieldDom, item, text, defaultData);
       const field: DescriptionsItemType | React.JSX.Element =
         valueType !== 'option'
           ? ({
@@ -81,19 +95,7 @@ export function schemaToDescriptionsItem(
               label,
               children: (
                 <Component>
-                  <FieldRender
-                    {...item}
-                    key={item?.key}
-                    dataIndex={item.dataIndex || index}
-                    mode={fieldMode}
-                    text={contentDom}
-                    valueType={valueType}
-                    entity={row}
-                    index={index}
-                    emptyText={emptyText}
-                    action={action}
-                    editableUtils={editableUtils}
-                  />
+                  {renderedField}
                   {showEditIcon && (
                     <EditOutlined
                       onClick={() => {
@@ -108,19 +110,7 @@ export function schemaToDescriptionsItem(
             } as DescriptionsItemType)
           : ((
               <React.Fragment key={key}>
-                <Component>
-                  <FieldRender
-                    {...item}
-                    dataIndex={item.dataIndex || index}
-                    mode={fieldMode}
-                    text={contentDom}
-                    valueType={valueType}
-                    entity={row}
-                    index={index}
-                    action={action}
-                    editableUtils={editableUtils}
-                  />
-                </Component>
+                <Component>{renderedField}</Component>
               </React.Fragment>
             ) as React.JSX.Element);
       if (valueType === 'option') {

@@ -1,9 +1,9 @@
 import { ConfigProvider } from 'antd';
 import { clsx } from 'clsx';
 import React, { useContext } from 'react';
+import { LoginFormHeader } from '../_shared/LoginFormHeader';
 import { useIntl } from '../../../provider';
 import type { SubmitterProps } from '../../BaseForm/Submitter';
-import { LoginFormHeader } from '../_shared/LoginFormHeader';
 import type { ProFormProps } from '../ProForm';
 import { ProForm } from '../ProForm';
 import { useStyle } from './style';
@@ -55,7 +55,9 @@ export type LoginFormProps<T> = {
   otherStyle?: React.CSSProperties;
 } & Omit<ProFormProps<T>, 'title'>;
 
-function LoginForm<T = Record<string, any>>(props: Partial<LoginFormProps<T>>) {
+function LoginForm<T = Record<string, unknown>>(
+  props: Partial<LoginFormProps<T>>,
+): React.JSX.Element {
   const {
     logo,
     message,

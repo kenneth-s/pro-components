@@ -25,11 +25,11 @@ const GlobalFooter = ({
   links,
   copyright,
   style,
-}: GlobalFooterProps) => {
+}: GlobalFooterProps): React.JSX.Element | null => {
   const context = useContext(ConfigProvider.ConfigContext);
   const baseClassName = context.getPrefixCls(prefixCls || 'pro-global-footer');
 
-  const { hashId } = useStyle(baseClassName);
+  const { wrapSSR, hashId } = useStyle(baseClassName);
 
   if (
     (links == null ||
@@ -40,21 +40,17 @@ const GlobalFooter = ({
     return null;
   }
 
-  return (
+  return wrapSSR(
     <div
       className={clsx(baseClassName, hashId, className)}
       style={style}
       data-testid="pro-global-footer"
     >
       {links && (
-        <div
-          className={clsx(`${baseClassName}-list`, hashId)}
-          data-testid="pro-global-footer-list"
-        >
+        <div className={clsx(`${baseClassName}-list`, hashId)}>
           {links.map((link) => (
             <a
               className={clsx(`${baseClassName}-list-link`, hashId)}
-              data-testid="pro-global-footer-list-link"
               key={link.key}
               title={link.key}
               target={link.blankTarget ? '_blank' : '_self'}
@@ -67,14 +63,11 @@ const GlobalFooter = ({
         </div>
       )}
       {copyright && (
-        <div
-          className={clsx(`${baseClassName}-copyright`, hashId)}
-          data-testid="pro-global-footer-copyright"
-        >
+        <div className={clsx(`${baseClassName}-copyright`, hashId)}>
           {copyright}
         </div>
       )}
-    </div>
+    </div>,
   );
 };
 

@@ -7,11 +7,12 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { useIntl } from '../../../provider';
+import { useFieldIntl as useIntl } from '../../internal/useFieldIntl';
 import {
   isProFieldEditOnlyMode,
   isProFieldReadMode,
 } from '../../internal/fieldMode';
+import { optionsToValueEnum } from '../../internal/optionsToValueEnum';
 import type { ProFieldFC } from '../../types';
 import { useFieldFetchData } from '../Select';
 import { FieldCascaderEdit } from './FieldCascaderEdit';
@@ -24,7 +25,7 @@ export type { GroupProps };
 /**
  * 级联选择组件
  */
-const FieldCascader: ProFieldFC<GroupProps> = (
+const FieldCascader: ProFieldFC<GroupProps, import('antd').CascaderProps> = (
   { placeholder, formItemRender, mode, render, label, light, variant, ...rest },
   ref,
 ) => {
@@ -47,30 +48,7 @@ const FieldCascader: ProFieldFC<GroupProps> = (
 
   const optionsValueEnum = useMemo(() => {
     if (!isProFieldReadMode(mode)) return;
-    const {
-      value: valuePropsName = 'value',
-      label: labelPropsName = 'label',
-      children: childrenPropsName = 'children',
-    } = rest.fieldProps?.fieldNames || {};
-
-    const valuesMap = new Map();
-
-    const traverseOptions = (_options: typeof options) => {
-      if (!_options?.length) {
-        return valuesMap;
-      }
-
-      const length = _options.length;
-      let i = 0;
-      while (i < length) {
-        const cur = _options[i++];
-        valuesMap.set(cur[valuePropsName], cur[labelPropsName]);
-        traverseOptions(cur[childrenPropsName]);
-      }
-      return valuesMap;
-    };
-
-    return traverseOptions(options);
+    return optionsToValueEnum(options, rest.fieldProps?.fieldNames);
   }, [mode, options, rest.fieldProps?.fieldNames]);
 
   if (isProFieldReadMode(mode)) {
@@ -85,6 +63,8 @@ const FieldCascader: ProFieldFC<GroupProps> = (
         variant={variant}
         optionsValueEnum={optionsValueEnum}
         {...rest}
+        // 放在 rest 之后：fetch 拉取的 options 作为兜底（fieldProps.options 优先级在组件内部处理）
+        fetchOptions={options}
       />
     );
   }

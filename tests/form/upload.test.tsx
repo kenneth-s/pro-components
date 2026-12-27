@@ -5,7 +5,7 @@ import {
 } from '@ant-design/pro-components';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { Form } from 'antd';
-import type { UploadFile } from 'antd/lib/upload/interface';
+import type { UploadFile } from 'antd';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import mock from 'xhr-mock';
@@ -22,7 +22,7 @@ const mockFile2 = new File(['foo2'], 'foo2.png', {
 }) as unknown as UploadFile;
 export function setup() {
   mock.setup();
-  // @ts-ignore
+
   mock.post('http://upload.com/', (req, res) => {
     req.headers({
       'content-length': '100',

@@ -32,7 +32,7 @@ export type ProcessQueryFilterItemsResult = {
    * 若 totalSpan < 24 且 totalSize <= showLength，则不需要折叠按钮。
    */
   totalSpan: number;
-  /** 所有 colSize 之和（用于判断是否超出 showLength） */
+  /** 所有 colSize 之和（用于布局统计） */
   totalSize: number;
   /** currentSpan 对 24 取模后的余数，即最后一行已占用的 span */
   lastRowUsedSpan: number;
@@ -45,15 +45,27 @@ export const flatMapQueryFilterItems = (
   items: React.ReactNode[],
   ignoreRules?: boolean,
 ): React.ReactNode[] => {
-  return items?.flatMap((item: any) => {
-    if (item?.type?.displayName === 'ProForm-Group' && !item.props?.title) {
+  return items?.flatMap((item) => {
+    if (
+      !React.isValidElement<{
+        title?: React.ReactNode;
+        children?: React.ReactNode;
+        formItemProps?: object;
+      }>(item)
+    )
+      return item;
+    if (
+      (item.type as { displayName?: string })?.displayName ===
+        'ProForm-Group' &&
+      !item.props?.title
+    ) {
       return item.props.children;
     }
     if (ignoreRules && React.isValidElement(item)) {
       return React.cloneElement(item, {
-        ...(item.props as any),
+        ...item.props,
         formItemProps: {
-          ...(item.props as any)?.formItemProps,
+          ...item.props?.formItemProps,
           rules: [],
         },
       });
@@ -72,7 +84,7 @@ export const flatMapQueryFilterItems = (
  * - `processedList`：每个表单项是否隐藏、colSpan 是多少
  * - `submitterOffset`：提交按钮的 Col offset，使按钮对齐到末尾
  * - `totalSpan`：所有项累计占用的 span（含换行填充），用于判断是否显示折叠按钮
- * - `totalSize`：所有项的 colSize 之和，用于判断是否超出 showLength
+ * - `totalSize`：所有项的 colSize 之和，用于布局统计
  * - `lastRowUsedSpan`：最后一行已占用的 span，用于外部计算 offset
  */
 export function processQueryFilterItems({
@@ -87,36 +99,31 @@ export function processQueryFilterItems({
 
   let totalSpan = 0;
   let itemLength = 0;
-  let firstRowFull = false;
   let totalSize = 0;
-  let currentSpan = 0;
 
   const processedList: ProcessedQueryFilterItem[] = flatItems.map(
     (item, index) => {
-      const colSize = React.isValidElement<any>(item)
+      const colSize = React.isValidElement<unknown>(item)
         ? (item?.props?.colSize ?? 1)
         : 1;
       const colSpan = Math.min(spanSize.span * (colSize || 1), 24);
-
-      totalSpan += colSpan;
-      totalSize += colSize;
-
-      if (index === 0) {
-        firstRowFull =
-          colSpan === 24 &&
-          !(item as ReactElement<{ hidden: boolean }>)?.props?.hidden;
+      const explicitlyHidden = Boolean(
+        (item as ReactElement<{ hidden: boolean }>)?.props?.hidden,
+      );
+      if (!explicitlyHidden) {
+        totalSpan += colSpan;
+        totalSize += colSize;
+        itemLength += 1;
       }
-
       const hidden: boolean =
-        (item as ReactElement<{ hidden: boolean }>)?.props?.hidden ||
-        // 折叠时，超出 showLength 的项隐藏（第一项始终展示）
-        (collapsed && (firstRowFull || totalSize > showLength) && !!index);
-
-      itemLength += 1;
+        explicitlyHidden ||
+        // defaultColsNumber/defaultFormItemsNumber describe item counts. A
+        // larger colSize affects layout, but must not consume extra items.
+        (collapsed && itemLength > showLength);
 
       const itemKey =
         (React.isValidElement(item) &&
-          (item.key || `${(item.props as Record<string, any>)?.name}`)) ||
+          (item.key || `${(item.props as Record<string, unknown>)?.name}`)) ||
         index;
 
       if (React.isValidElement(item) && hidden) {
@@ -127,9 +134,9 @@ export function processQueryFilterItems({
           itemDom: React.cloneElement(item, {
             hidden: true,
             key: itemKey || index,
-          } as Record<string, any>),
+          } as Record<string, unknown>),
           hidden: true,
-          colSpan,
+          colSpan: 0,
         };
       }
 

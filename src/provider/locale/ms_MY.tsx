@@ -11,6 +11,21 @@ const msMY: ProLocale = {
       confirm: 'Mengesahkan',
       itemUnit: 'Item',
     },
+    compactFilter: {
+      placeholder: 'Klik di sini untuk menambah syarat penapis',
+      add: 'Tambah penapis',
+      expandAll: 'Lihat semua',
+      noMore: 'Tiada lagi syarat penapis',
+      confirm: 'OK',
+      cancel: 'Batal',
+      selectAll: 'Pilih semua',
+      clear: 'Kosongkan',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'Disyorkan',
+    },
   },
   tableForm: {
     search: 'Cari',
@@ -73,6 +88,10 @@ const msMY: ProLocale = {
   switch: {
     open: 'Terbuka',
     close: 'Tutup',
+  },
+  captcha: {
+    getCaptcha: 'Dapatkan kod pengesahan',
+    retryAfter: 'Cuba semula dalam {count}s',
   },
 };
 

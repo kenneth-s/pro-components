@@ -1,0 +1,240 @@
+---
+title: ProConfigProvider
+order: 3
+---
+
+# ProConfigProvider
+
+`ProConfigProvider` supplies shared configuration to ProComponents in its
+subtree. Use it to override theme tokens, enable dark mode, register custom
+`valueType` renderers, or configure localized text.
+
+Continue to use antd's `ConfigProvider` for antd components. `ProConfigProvider`
+reads the surrounding antd configuration and passes the relevant theme and
+locale information to ProComponents.
+
+## Basic usage
+
+```tsx | pure
+import { ProConfigProvider, ProTable } from '@ant-design/pro-components';
+import { ConfigProvider } from 'antd';
+import enUS from 'antd/locale/en_US';
+
+export default () => (
+  <ConfigProvider locale={enUS} theme={{ token: { borderRadius: 6 } }}>
+    <ProConfigProvider token={{ colorPrimary: '#722ed1' }}>
+      <ProTable
+        columns={[]}
+        request={async () => ({ data: [], success: true })}
+      />
+    </ProConfigProvider>
+  </ConfigProvider>
+);
+```
+
+Nested `ProConfigProvider` instances inherit their parent configuration and
+merge `token` values. The nearest explicit setting takes precedence.
+
+## Set clear buttons across a form
+
+Set `input.allowClear` and `select.allowClear` on the antd `ConfigProvider`. This example hides the clear buttons for the name and city fields and enables one for the nickname through `fieldProps`. Field settings take precedence. Without either setting, each component keeps its default behavior.
+
+```tsx | pure
+import { ProForm, ProFormSelect, ProFormText } from '@ant-design/pro-components';
+import { ConfigProvider } from 'antd';
+
+export default () => (
+  <ConfigProvider input={{ allowClear: false }} select={{ allowClear: false }}>
+    <ProForm>
+      <ProFormText name="name" />
+      <ProFormSelect name="city" options={[{ label: 'Shanghai', value: 'sh' }]} />
+      <ProFormText name="nickname" fieldProps={{ allowClear: true }} />
+    </ProForm>
+  </ConfigProvider>
+);
+```
+
+## Zero runtime styles (antd 6)
+
+When the outer `ConfigProvider` sets `theme.zeroRuntime: true`, ProComponents
+also stops registering component styles in the browser. For the default `ant`
+prefix and theme, import the official CSS directly:
+
+```tsx | pure
+// Application entry, before component styles
+import '@ant-design/pro-components/zero-runtime.css';
+import { ProCard } from '@ant-design/pro-components';
+import { ConfigProvider } from 'antd';
+
+export default () => (
+  <ConfigProvider theme={{ hashed: false, cssVar: {}, zeroRuntime: true }}>
+    <ProCard title="Example">Content</ProCard>
+  </ConfigProvider>
+);
+```
+
+The official CSS uses antd 6 cssVar. Colors, borders, alpha-derived colors, and
+layout backgrounds follow `--ant-*` variables. Keep the static CSS and
+application aligned on `hashed: false`. The `zero-runtime.css` entry loads antd styles first, followed by ProComponents. If your app already imports `antd/dist/antd.css`, load only `@ant-design/pro-components/dist/pro-components.css` after it to avoid duplication.
+
+In `ProLayout`, `token.header.heightLayoutHeader` controls the header height and the offset of the fixed sidebar. Top navigation popups use a custom `colorBgHeader` by default. Set `colorBgMenuElevated` to override it. For SSR with `StyleProvider layer`, share a single `@ant-design/cssinjs` instance across antd, ProComponents and the extraction tool so the server can collect all styles.
+
+For a custom prefix or theme, extract the complete manifest during the Node
+build. `prefixCls` is also the default CSS variable prefix; `zeroRuntime` is
+disabled only inside the isolated extraction tree:
+
+```tsx | pure
+// scripts/extract-pro-style.tsx
+import { writeFileSync } from 'node:fs';
+import { extractAllProStyle } from '@ant-design/pro-components/static-style-extract';
+
+const css = extractAllProStyle({
+  prefixCls: 'topiam',
+  customTheme: {
+    cssVar: { prefix: 'topiam' },
+    token: { colorPrimary: '#123456' },
+    zeroRuntime: true,
+  },
+});
+writeFileSync('src/pro-components.css', css);
+```
+
+If a custom renderer uses lazy `ProField` components, import `preloadAllProFieldValueTypes` from `@ant-design/pro-components` and call `await preloadAllProFieldValueTypes()` before synchronous extraction.
+
+Run this script before the application build, for example with
+`npx tsx scripts/extract-pro-style.tsx`, and import the generated
+`src/pro-components.css` in your application entry (alongside your extracted
+antd CSS). Use
+`<ConfigProvider prefixCls="topiam" theme={{ hashed: false, cssVar: { prefix: 'topiam' }, token: { colorPrimary: '#123456' }, zeroRuntime: true }}>`
+in the application so classes, variables, and theme settings match the
+extraction.
+
+`extractAllProStyle` covers the SSR-renderable states of the built-in Layout,
+Table, Form, Descriptions, Card, List, Field, Skeleton, and common utility
+components. Use `includes` / `excludes` with stable component names to filter
+the manifest. `customizeRender` can replace a built-in scenario or add
+application-specific states, and `wrap` can add application providers. The
+default return value is plain CSS without `<style>` tags (`plain: true`). SSR
+does not run effects or interactions, so custom value types, asynchronous
+fields, and states revealed by interaction should be added through
+`customizeRender`.
+
+The existing `extractProStyle(node)` is unchanged: it only extracts the supplied
+tree and does not automatically disable `zeroRuntime`. Themes with different
+structural styles need corresponding static CSS. As in antd, `zeroRuntime` is
+selected on the first mount; changing it requires remounting the styled subtree.
+
+## Custom value types
+
+`valueTypeMap` registers read and edit renderers for ProField based components
+such as ProTable, ProDescriptions, and ProFormField.
+
+```tsx | pure
+import { ProConfigProvider, ProTable, type ProRenderFieldPropsType } from '@ant-design/pro-components';
+import { Input, Tag } from 'antd';
+
+const valueTypeMap: Record<string, ProRenderFieldPropsType> = {
+  badgeText: {
+    render: (text: unknown) => <Tag color="blue">{String(text ?? '')}</Tag>,
+    formItemRender: (_text, props) => (
+      <Input {...props.fieldProps} />
+    ),
+  },
+};
+
+export default () => (
+  <ProConfigProvider valueTypeMap={valueTypeMap}>
+    <ProTable<{ status: string }, Record<string, unknown>, 'badgeText'>
+      columns={[{ dataIndex: 'status', valueType: 'badgeText' }]}
+    />
+  </ProConfigProvider>
+);
+```
+
+The third type parameter of ProTable adds the custom value type `badgeText` to the column definitions.
+
+## Load one locale on demand
+
+The default entry automatically selects the complete ProComponents messages for `zh-CN`, `zh-TW`, `en-US`, `en-GB`, `it-IT`, `ko-KR` and `ru-RU` from the surrounding antd locale. It does not bundle the other complete locales.
+
+For another language, import that single intl instance from the locale entry and pass it through `intl`. The named import is tree shaken, so the remaining locales stay out of the application bundle:
+
+```tsx | pure
+import { ProConfigProvider } from '@ant-design/pro-components';
+import { frFRIntl } from '@ant-design/pro-components/locale';
+import { ConfigProvider } from 'antd';
+import frFR from 'antd/locale/fr_FR';
+
+export default () => (
+  <ConfigProvider locale={frFR}>
+    <ProConfigProvider intl={frFRIntl}>{/* application */}</ProConfigProvider>
+  </ConfigProvider>
+);
+```
+
+Without an explicit `intl`, field placeholders, switch text and money symbols still follow the antd locale through the small field message snapshot. Other ProComponents messages fall back to Chinese until the matching intl instance is passed in.
+
+## Select locales at build time
+
+Use `locale: false` or `locale: 'zh-CN'` to keep only Simplified Chinese. Pass an array to keep multiple locales. This Vite example keeps Simplified Chinese and US English. Rollup accepts the same plugin in `plugins`.
+
+```ts | pure
+// vite.config.ts
+import { defineConfig } from 'vite';
+import { proComponentsLocales } from '@ant-design/pro-components/locale-plugin';
+
+export default defineConfig({
+  plugins: [proComponentsLocales({ locale: ['zh-CN', 'en-US'] })],
+});
+```
+
+For webpack or Rspack, add this rule. In Umi, register the same loader through `chainWebpack`. Exclude `@ant-design/pro-components` from dependency prebundling so the loader receives the ESM files.
+
+```js
+// webpack.config.cjs
+module.exports = {
+  module: {
+    rules: [
+      {
+        test: /[\\/]@ant-design[\\/]pro-components[\\/]es[\\/].*\.js$/,
+        enforce: 'pre',
+        loader: require.resolve('@ant-design/pro-components/locale-loader'),
+        options: { locale: false },
+      },
+    ],
+  },
+};
+```
+
+The plugin applies to ProComponents ESM builds. Omitting it preserves the default locale behavior. `menu.locale: false` only controls menu translation. Configure antd and Day.js locales separately.
+
+- `ProConfigProvider`, fields and `intlMap` share the selected locales. Resolution tries the region, then the language, then Simplified Chinese if selected, or the first entry otherwise.
+- Type declarations list every supported locale, but `intlMap` contains only the selected ones. Check `intlMapKeys` before direct access or use `intlMap['fr-FR']?.getMessage(...)`.
+- Money fields with an explicit region outside the selection omit the currency symbol to avoid displaying another region’s currency. Include that locale or set `customSymbol`.
+- `SettingDrawer` retains available translations from this list. It uses inline defaults when none are available.
+- Explicit imports of individual locales remain available and add those resources to the bundle. Use the same configuration on the server and client.
+
+## API
+
+| Property         | Description                                                                         | Type                                      | Default                                          |
+| ---------------- | ----------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------ |
+| `children`       | Descendants that receive the configuration                                          | `ReactNode`                               | -                                                |
+| `token`          | ProComponents token overrides, including antd global tokens and ProLayout tokens    | `DeepPartial<ProAliasToken>`              | `{}`                                             |
+| `valueTypeMap`   | Registers or overrides read and edit renderers for a `valueType`                    | `Record<string, ProRenderFieldPropsType>` | `{}`                                             |
+| `dark`           | Enables or disables the dark algorithm on top of the current antd theme             | `boolean`                                 | inherited                                        |
+| `hashed`         | Controls hashed class names for ProComponents styles                                | `boolean`                                 | `true` in production                             |
+| `prefixCls`      | CSS class prefix for ProComponents                                                  | `string`                                  | derived from antd `prefixCls`                    |
+| `intl`           | Explicit ProComponents messages; the common locales listed above are inferred from the surrounding antd locale | `IntlType`                                | inferred from antd locale, then Chinese fallback |
+| `autoClearCache` | Uses an isolated SWR cache and clears it when the provider unmounts                 | `boolean`                                 | `false`                                          |
+| `needDeps`       | Internal dependency marker used to avoid redundant providers                        | `boolean`                                 | `false`                                          |
+
+## Recommendations
+
+- Put application wide theme and locale settings near the root. Nest a provider
+  only when a subtree needs different styling or renderers.
+- Use `hashed={false}` only when stable class names are required for debugging
+  or a specific integration. The default reduces style collisions in production.
+- Use `autoClearCache` for tests, micro frontends, or subtrees whose request
+  cache must be discarded on unmount. Most applications can omit it.
+- `needDeps` is intended for library internals and is unnecessary in application
+  code.

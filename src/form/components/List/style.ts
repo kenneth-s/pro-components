@@ -1,5 +1,6 @@
 import type { GenerateStyle, ProAliasToken } from '../../../provider';
 import { useStyle as useAntdStyle } from '../../../provider';
+import { addUnit } from '../../../provider/useStyle/calc';
 
 export interface ProToken extends ProAliasToken {
   componentCls: string;
@@ -48,32 +49,20 @@ const genProStyle: GenerateStyle<ProToken> = (token) => {
       },
       '&-action': {
         display: 'flex',
-        alignItems: 'center',
         height: token.controlHeight,
         marginBlockEnd: token.marginLG,
-        lineHeight: token.controlHeight + 'px',
+        lineHeight: addUnit(token.controlHeight, token.calc),
         '&-small': {
           height: token.controlHeightSM,
           lineHeight: token.controlHeightSM,
         },
       },
       '&-action-icon': {
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginInlineStart: token.marginXS,
-        padding: token.paddingXXS,
-        color: token.colorTextSecondary,
-        lineHeight: 1,
+        marginInlineStart: 8,
         cursor: 'pointer',
-        borderRadius: token.borderRadiusSM,
-        transition: `color ${token.motionDurationMid}, background-color ${token.motionDurationMid}`,
+        transition: 'color 0.3s ease-in-out',
         '&:hover': {
-          color: token.colorText,
-          backgroundColor: token.colorBgTextHover,
-        },
-        '&:active': {
-          backgroundColor: token.colorBgTextActive,
+          color: token.colorPrimaryTextHover,
         },
       },
       [`${token.proComponentsCls}-card ${token.proComponentsCls}-card-extra`]: {

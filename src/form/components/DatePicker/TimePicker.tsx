@@ -1,13 +1,33 @@
-import type { DatePickerProps } from 'antd/lib/date-picker';
-import React, { useContext } from 'react';
-import { FieldTimePicker } from '../../../field';
-import { ProConfigProvider } from '../../../provider';
+import type { DatePickerProps } from 'antd';
+import React, { useContext, useMemo } from 'react';
+import { FieldTimePicker } from '../../../field/FieldLoaders';
+import {
+  mergeFormValueTypeMap,
+  type ValueTypeRenderFallback,
+} from '../../../field/ValueTypeToComponent';
+import { ProConfigProvider, ProProvider } from '../../../provider';
 import FieldContext from '../../FieldContext';
 import type { ProFormFieldItemProps } from '../../typing';
 import { ProFormTimeRangePicker } from '../DateRangePicker/TimeRangePicker';
 import ProField from '../Field';
 
 const valueType = 'time' as const;
+const FALLBACK_VALUE_TYPE_MAP: Record<string, ValueTypeRenderFallback> = {
+  [valueType]: {
+    render: (text, props) => (
+      <FieldTimePicker
+        {...props}
+        text={text as React.ComponentProps<typeof FieldTimePicker>['text']}
+      />
+    ),
+    formItemRender: (text, props) => (
+      <FieldTimePicker
+        {...props}
+        text={text as React.ComponentProps<typeof FieldTimePicker>['text']}
+      />
+    ),
+  },
+};
 
 /**
  * 时间选择组件
@@ -20,17 +40,14 @@ const ProFormTimePicker: React.FC<ProFormFieldItemProps<DatePickerProps>> = ({
   ...rest
 }) => {
   const context = useContext(FieldContext);
+  const proContext = useContext(ProProvider);
+  const valueTypeMap = useMemo(
+    () =>
+      mergeFormValueTypeMap(proContext.valueTypeMap, FALLBACK_VALUE_TYPE_MAP),
+    [proContext.valueTypeMap],
+  );
   return (
-    <ProConfigProvider
-      valueTypeMap={{
-        [valueType]: {
-          render: (text, props) => <FieldTimePicker {...props} text={text} />,
-          formItemRender: (text, props) => (
-            <FieldTimePicker {...props} text={text} />
-          ),
-        },
-      }}
-    >
+    <ProConfigProvider valueTypeMap={valueTypeMap}>
       <ProField
         fieldProps={{
           getPopupContainer: context.getPopupContainer,
@@ -52,8 +69,6 @@ const ProFormTimePicker: React.FC<ProFormFieldItemProps<DatePickerProps>> = ({
 
 const WrappedProFormTimePicker: typeof ProFormTimePicker & {
   RangePicker: typeof ProFormTimeRangePicker;
-} = ProFormTimePicker as any;
-
-WrappedProFormTimePicker.RangePicker = ProFormTimeRangePicker;
+} = Object.assign(ProFormTimePicker, { RangePicker: ProFormTimeRangePicker });
 
 export default WrappedProFormTimePicker;

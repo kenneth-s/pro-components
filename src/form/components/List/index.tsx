@@ -5,14 +5,8 @@ import {
   DeleteOutlined,
 } from '@ant-design/icons';
 import { warning } from '@rc-component/util';
-import type { ColProps } from 'antd';
+import type { ColProps, FormInstance, FormListOperation } from 'antd';
 import { ConfigProvider, Form } from 'antd';
-import type {
-  FormListFieldData,
-  FormListOperation,
-  FormListProps,
-} from 'antd/lib/form/FormList';
-import type { NamePath } from 'antd/lib/form/interface';
 import { clsx } from 'clsx';
 import type { ReactNode } from 'react';
 import React, {
@@ -23,11 +17,13 @@ import React, {
   useRef,
 } from 'react';
 import { useIntl } from '../../../provider';
-import type { LabelTooltipType } from '../../../utils';
+import type { LabelTooltipType, SearchConvertKeyFn } from '../../../utils';
 import { ProFormContext } from '../../../utils';
+import type { FormListProps, NamePath } from '../../../utils/antdTypes';
 import FieldContext from '../../FieldContext';
 import { useGridHelpers } from '../../helpers';
 import type { ProFormGridConfig } from '../../typing';
+import { FormListContext } from './FormListContext';
 import { ProFormListContainer } from './ListContainer';
 import type {
   ChildrenItemFunction,
@@ -38,20 +34,44 @@ import { useStyle } from './style';
 
 const { noteOnce } = warning;
 
-const FormListContext = React.createContext<
-  | (FormListFieldData & {
-      listName: NamePath;
-    })
-  | Record<string, any>
->({});
+const ProFormListValueConverter: React.FC<{
+  children: ReactNode;
+  convertValue: SearchConvertKeyFn;
+  form: FormInstance;
+  name: NamePath;
+}> = ({ children, convertValue, form, name }) => {
+  const value = form.getFieldValue(name);
+  const [, forceRender] = React.useReducer((count) => count + 1, 0);
+  const initialValueConvertedRef = useRef(false);
+  const convertedValue =
+    value === undefined || initialValueConvertedRef.current
+      ? value
+      : convertValue(value, name, form.getFieldsValue(true));
+  const shouldConvert =
+    value !== undefined &&
+    !initialValueConvertedRef.current &&
+    !Object.is(convertedValue, value);
 
-export type FormListActionType<T = any> = FormListOperation & {
-  get: (index: number) => T | undefined;
-  getList: () => T[] | undefined;
+  React.useLayoutEffect(() => {
+    if (value === undefined || initialValueConvertedRef.current) return;
+    initialValueConvertedRef.current = true;
+    if (shouldConvert) {
+      form.setFieldValue(name, convertedValue);
+      forceRender();
+    }
+  }, [convertedValue, form, name, shouldConvert, value]);
+
+  return shouldConvert ? null : children;
 };
 
+export type FormListActionType<T = Record<string, unknown>> =
+  FormListOperation & {
+    get: (index: number) => T | undefined;
+    getList: () => T[] | undefined;
+  };
+
 export type ProFormListProps<T> = Omit<FormListProps, 'children' | 'rules'> &
-  ProFromListCommonProps & {
+  ProFromListCommonProps<T> & {
     /**
      * @name 列表的标签
      */
@@ -65,6 +85,8 @@ export type ProFormListProps<T> = Omit<FormListProps, 'children' | 'rules'> &
      * <ProForm.Group title="标题"  tooltip={{icon:<Info/>,title:自定义提示信息}}>
      */
     tooltip?: LabelTooltipType;
+    /** 将后端值转换为 Form.List 使用的数组值 */
+    convertValue?: SearchConvertKeyFn;
     /**
      * @name 行操作的钩子配置
      *
@@ -72,7 +94,7 @@ export type ProFormListProps<T> = Omit<FormListProps, 'children' | 'rules'> &
      * @example 阻止新增 actionGuard={{beforeAddRow:()=> return false}}
      */
     actionGuard?: FormListActionGuard;
-    children?: ReactNode | ChildrenItemFunction;
+    children?: ReactNode | ChildrenItemFunction<T>;
 
     /**
      * @name 在最后增加一个 dom
@@ -97,7 +119,9 @@ export type ProFormListProps<T> = Omit<FormListProps, 'children' | 'rules'> &
      * @example  actionRef?.current.get?.(1);
      * @example  actionRef?.current.getList?.();
      */
-    actionRef?: React.MutableRefObject<FormListActionType<T> | undefined>;
+    actionRef?: React.MutableRefObject<
+      FormListActionType<T> | undefined | null
+    >;
     /** 放在div上面的属性 */
     style?: React.CSSProperties;
     /**
@@ -125,8 +149,13 @@ export type ProFormListProps<T> = Omit<FormListProps, 'children' | 'rules'> &
     readonly?: boolean;
   } & Pick<ProFormGridConfig, 'colProps' | 'rowProps'>;
 
-function ProFormList<T>(props: ProFormListProps<T>) {
+function ProFormList<T = Record<string, unknown>>(
+  props: ProFormListProps<T>,
+): React.JSX.Element | null {
+  /** 保存 Form.List 原始 action，供 useImperativeHandle 与渲染函数消费 */
   const actionRefs = useRef<FormListOperation>();
+  /** 保存经过 actionGuard 包装、带 onAfterAdd/onAfterRemove 回调的 action（#8939） */
+  const guardedActionRef = useRef<FormListOperation>();
   const context = useContext(ConfigProvider.ConfigContext);
   const listContext = useContext(FormListContext);
   const baseClassName = context.getPrefixCls('pro-form-list');
@@ -137,6 +166,7 @@ function ProFormList<T>(props: ProFormListProps<T>) {
 
   const {
     transform,
+    convertValue,
     actionRender,
     creatorButtonProps,
     label,
@@ -194,23 +224,42 @@ function ProFormList<T>(props: ProFormListProps<T>) {
     if (listContext.name === undefined) {
       return [rest.name].flat(1);
     }
-    return [listContext.name, rest.name].flat(1);
+    // render-prop 场景用户已传入 [index, 'key']（antd 惯例，Form.List 会自动补外层前缀），
+    // 不再重复拼 listContext.name，否则会生成 items.0.0.key 的双重索引（#9129/#9238）
+    const nameArray = [rest.name].flat(1);
+    if (nameArray[0] === listContext.name) {
+      return nameArray;
+    }
+    return [listContext.name, rest.name].flat(1) as (string | number)[];
   }, [listContext.name, rest.name]);
+
+  const fieldValueTypeName = useMemo(() => {
+    const nameArray = [props.name]
+      .flat(1)
+      .filter((itemName) => itemName !== undefined);
+    if (listContext.listName === undefined) return nameArray;
+    if (
+      nameArray[0] === listContext.name &&
+      Array.isArray(listContext.listName)
+    ) {
+      return [...listContext.listName.slice(0, -1), ...nameArray];
+    }
+    return [listContext.listName, props.name]
+      .flat(1)
+      .filter((itemName) => itemName !== undefined);
+  }, [listContext.listName, listContext.name, props.name]);
 
   useImperativeHandle(
     actionRef,
-    () =>
-      ({
-        ...actionRefs.current,
-        get: (index: number) => {
-          return proFormContext.formRef!.current!.getFieldValue([
-            ...name,
-            index,
-          ]);
-        },
-        getList: () =>
-          proFormContext.formRef!.current!.getFieldValue([...name]),
-      }) as any,
+    () => ({
+      // 使用带 actionGuard 与 onAfterAdd/onAfterRemove 的包装 action，
+      // 保证 actionRef.add/remove 与内置按钮行为一致（#8939）
+      ...guardedActionRef.current!,
+      get: (index: number) => {
+        return proFormContext.formRef!.current!.getFieldValue([...name, index]);
+      },
+      getList: () => proFormContext.formRef!.current!.getFieldValue([...name]),
+    }),
     [name, proFormContext.formRef],
   );
 
@@ -232,21 +281,29 @@ function ProFormList<T>(props: ProFormListProps<T>) {
     }
 
     // Field.type === 'ProField' 时 props 里面是有 valueType 的，所以要设置一下
-    // 写一个 ts 比较麻烦，用 any 顶一下
-    setFieldValueType(
-      [props.name].flat(1).filter((itemName) => itemName !== undefined),
-      {
-        valueType: 'formList',
-        transform,
-      },
-    );
-  }, [props.name, setFieldValueType, transform]);
+    setFieldValueType(fieldValueTypeName, {
+      valueType: 'formList',
+      convertValue,
+      transform,
+    });
+    return () => {
+      setFieldValueType(fieldValueTypeName, { valueType: 'formList' });
+    };
+  }, [
+    convertValue,
+    fieldValueTypeName,
+    props.name,
+    setFieldValueType,
+    transform,
+  ]);
 
   /** 当 isValidateList=true 时触发校验，提取消除 onAfterAdd/onAfterRemove 里的重复判断 */
   const validateIfNeeded = () => {
     if (!isValidateList) return;
     proFormContext.formRef!.current!.validateFields([name]);
   };
+
+  const formInstance = Form.useFormInstance();
 
   const { wrapSSR, hashId } = useStyle(baseClassName);
 
@@ -280,55 +337,71 @@ function ProFormList<T>(props: ProFormListProps<T>) {
               : undefined
           }
         >
-          <Form.List rules={rules} {...rest} name={name}>
-            {(fields, action, meta) => {
-              // 将 action 暴露给外部
-              actionRefs.current = action;
-              return (
-                <RowWrapper>
-                  <ProFormListContainer
-                    name={name}
-                    readonly={!!readonly}
-                    originName={rest.name}
-                    copyIconProps={copyIconProps}
-                    deleteIconProps={deleteIconProps}
-                    arrowSort={arrowSort}
-                    upIconProps={upIconProps}
-                    downIconProps={downIconProps}
-                    formInstance={proFormContext.formRef!.current!}
-                    prefixCls={baseClassName}
-                    meta={meta}
-                    fields={fields}
-                    itemContainerRender={itemContainerRender}
-                    itemRender={itemRender}
-                    fieldExtraRender={fieldExtraRender}
-                    creatorButtonProps={creatorButtonProps}
-                    creatorRecord={creatorRecord}
-                    actionRender={actionRender}
-                    action={action}
-                    actionGuard={actionGuard}
-                    alwaysShowItemLabel={alwaysShowItemLabel}
-                    min={min}
-                    max={max}
-                    count={fields.length}
-                    onAfterAdd={(defaultValue, insertIndex, count) => {
-                      validateIfNeeded();
-                      onAfterAdd?.(defaultValue, insertIndex, count);
-                    }}
-                    onAfterRemove={(index, count) => {
-                      if (count === 0) validateIfNeeded();
-                      onAfterRemove?.(index, count);
-                    }}
-                    containerClassName={containerClassName}
-                    containerStyle={containerStyle}
-                  >
-                    {children}
-                  </ProFormListContainer>
-                  <Form.ErrorList errors={meta.errors} />
-                </RowWrapper>
-              );
-            }}
-          </Form.List>
+          {(() => {
+            const listDom = (
+              <Form.List rules={rules} {...rest} name={name}>
+                {(fields, action, meta) => {
+                  // 将 action 暴露给外部
+                  actionRefs.current = action;
+                  return (
+                    <RowWrapper>
+                      <ProFormListContainer
+                        name={name}
+                        guardedActionRef={guardedActionRef}
+                        readonly={!!readonly}
+                        originName={rest.name}
+                        copyIconProps={copyIconProps}
+                        deleteIconProps={deleteIconProps}
+                        arrowSort={arrowSort}
+                        upIconProps={upIconProps}
+                        downIconProps={downIconProps}
+                        formInstance={proFormContext.formRef!.current!}
+                        prefixCls={baseClassName}
+                        meta={meta}
+                        fields={fields}
+                        itemContainerRender={itemContainerRender}
+                        itemRender={itemRender}
+                        fieldExtraRender={fieldExtraRender}
+                        creatorButtonProps={creatorButtonProps}
+                        creatorRecord={creatorRecord}
+                        actionRender={actionRender}
+                        action={action}
+                        actionGuard={actionGuard}
+                        alwaysShowItemLabel={alwaysShowItemLabel}
+                        min={min}
+                        max={max}
+                        count={fields.length}
+                        onAfterAdd={(defaultValue, insertIndex, count) => {
+                          validateIfNeeded();
+                          onAfterAdd?.(defaultValue, insertIndex, count);
+                        }}
+                        onAfterRemove={(index, count) => {
+                          if (count === 0) validateIfNeeded();
+                          onAfterRemove?.(index, count);
+                        }}
+                        containerClassName={containerClassName}
+                        containerStyle={containerStyle}
+                      >
+                        {children}
+                      </ProFormListContainer>
+                      <Form.ErrorList errors={meta.errors} />
+                    </RowWrapper>
+                  );
+                }}
+              </Form.List>
+            );
+            return convertValue ? (
+              <ProFormListValueConverter
+                convertValue={convertValue}
+                form={formInstance}
+                name={fieldValueTypeName}
+              >
+                {listDom}
+              </ProFormListValueConverter>
+            ) : (
+              listDom
+            );
+          })()}
         </Form.Item>
       </div>
     </ColWrapper>,

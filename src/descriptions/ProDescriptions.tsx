@@ -1,7 +1,6 @@
 import { ConfigProvider, Descriptions, Space } from 'antd';
-import type { DescriptionsItemType } from 'antd/es/descriptions';
 import { useContext, useEffect, useMemo } from 'react';
-import ValueTypeToComponent from '../field/ValueTypeToComponent';
+import { mergeWithBuiltinValueTypeMap } from '../field/ValueTypeToComponent';
 import ProForm from '../form';
 import ProConfigContext, { ProConfigProvider } from '../provider';
 import ProSkeleton from '../skeleton';
@@ -11,17 +10,16 @@ import {
   stringify,
   useEditableMap,
 } from '../utils';
+import type { DescriptionsItemType } from '../utils/antdTypes';
 import { schemaToDescriptionsItem } from './schemaToDescriptionsItem';
 import type { ProDescriptionsActionType, ProDescriptionsProps } from './typing';
 import type { ProDescriptionsRequestResult } from './useFetchData';
 import useFetchData from './useFetchData';
 
-const DefaultProDescriptionsDom = (dom: { children: any }) => dom.children;
+const DefaultProDescriptionsDom = (dom: { children: React.ReactNode }) =>
+  dom.children;
 
-const ProDescriptions = <
-  RecordType extends Record<string, any>,
-  ValueType = 'text',
->(
+const ProDescriptions = <RecordType extends object, ValueType = 'text'>(
   props: ProDescriptionsProps<RecordType, ValueType>,
 ) => {
   const {
@@ -37,6 +35,7 @@ const ProDescriptions = <
     actionRef,
     onRequestError,
     emptyText: _emptyText,
+    styles,
     ...rest
   } = props;
 
@@ -53,7 +52,7 @@ const ProDescriptions = <
     },
     {
       onRequestError,
-      effects: [stringify(params)],
+      paramsKey: stringify(params),
       manual: !request,
       dataSource,
       loading,
@@ -70,23 +69,23 @@ const ProDescriptions = <
   });
 
   const valueTypeMap = useMemo(
-    () => ({
-      ...proContext.valueTypeMap,
-      ...ValueTypeToComponent,
-    }),
+    () => mergeWithBuiltinValueTypeMap(proContext.valueTypeMap),
     [proContext.valueTypeMap],
   );
 
-  const coreAction = useMemo<ProDescriptionsActionType<RecordType>>(() => {
-    const base: ProDescriptionsActionType<RecordType> = {
+  const coreAction = useMemo(() => {
+    const base = {
       reload: action.reload,
       dataSource: action.dataSource,
       setDataSource: action.setDataSource,
     };
     if (editable && editableUtils) {
-      return { ...base, ...editableUtils };
+      return {
+        ...base,
+        ...editableUtils,
+      } as ProDescriptionsActionType<RecordType>;
     }
-    return base;
+    return base as ProDescriptionsActionType<RecordType>;
   }, [
     action.reload,
     action.dataSource,
@@ -123,8 +122,8 @@ const ProDescriptions = <
       });
 
     return schemaToDescriptionsItem(
-      resolvedColumns,
-      action.dataSource,
+      resolvedColumns as import('./typing').ProDescriptionsColumn[],
+      action.dataSource as Record<string, unknown> | undefined,
       coreAction,
       editable ? editableUtils : undefined,
       props.emptyText,
@@ -166,11 +165,17 @@ const ProDescriptions = <
           <Descriptions
             className={className}
             {...rest}
-            styles={{
-              content: {
-                minWidth: 0,
-              },
-            }}
+            styles={
+              typeof styles === 'function'
+                ? styles
+                : {
+                    ...styles,
+                    content: {
+                      minWidth: 0,
+                      ...styles?.content,
+                    },
+                  }
+            }
             extra={
               options || rest.extra ? (
                 <Space>

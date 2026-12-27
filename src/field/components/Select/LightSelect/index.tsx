@@ -4,12 +4,13 @@ import type { SelectProps } from 'antd';
 import { ConfigProvider, Input, Select } from 'antd';
 import { clsx } from 'clsx';
 import React, { useContext, useMemo, useState } from 'react';
-import { FieldLabel, useStyle } from '../../../../utils';
+import { useStyle } from '../../../../provider/useStyle';
+import { FieldLabel } from '../../../../utils/components/FieldLabel';
 import type { ProFieldLightProps } from '../../../types';
 
 export type LightSelectProps = {
-  label?: string;
-  placeholder?: any;
+  label?: React.ReactNode;
+  placeholder?: unknown;
   valueMaxLength?: number;
   /** 刷新数据 */
   fetchData: (keyWord?: string) => void;
@@ -24,7 +25,7 @@ export type LightSelectProps = {
 
   labelVariant?: 'outlined' | 'borderless' | 'filled' | 'underlined';
 } & ProFieldLightProps &
-  SelectProps;
+  SelectProps<unknown>;
 
 /**
  * 如果有 label 就优先使用 label
@@ -32,24 +33,18 @@ export type LightSelectProps = {
  * @param valueMap
  * @param v
  */
-const getValueOrLabel = (
-  valueMap: Record<string, string>,
-  v:
-    | {
-        label: string;
-        value: string;
-      }
-    | string,
-) => {
+const getValueOrLabel = (valueMap: Record<string, string>, v: unknown) => {
+  if (v == null) return v;
   if (typeof v !== 'object') {
-    return valueMap[v] || v;
+    return valueMap[String(v)] || v;
   }
-  return valueMap[v?.value] || v.label;
+  const key = 'value' in v ? v.value : undefined;
+  return valueMap[String(key)] || ('label' in v ? v.label : undefined);
 };
 
 export const LightSelect: React.ForwardRefRenderFunction<
-  any,
-  SelectProps<any> & LightSelectProps
+  HTMLDivElement,
+  LightSelectProps
 > = (props, ref) => {
   const {
     label,
@@ -57,7 +52,7 @@ export const LightSelect: React.ForwardRefRenderFunction<
     onChange,
     value,
     mode,
-    defaultValue,
+    defaultValue: _defaultValue,
     labelVariant,
     size,
     showSearch,
@@ -115,7 +110,7 @@ export const LightSelect: React.ForwardRefRenderFunction<
   });
 
   const valueMap: Record<string, string> = useMemo(() => {
-    const values = {} as Record<string, any>;
+    const values: Record<string, string> = {};
     options?.forEach((item) => {
       const optionLabel = item[optionLabelProp] || item[labelPropsName];
       const optionValue = item[valuePropsName];
@@ -261,7 +256,14 @@ export const LightSelect: React.ForwardRefRenderFunction<
         disabled={disabled}
         variant={labelVariant}
         allowClear={!!allowClear}
-        value={filterValue || value?.label || value}
+        value={
+          filterValue ||
+          (value &&
+            typeof value === 'object' &&
+            'label' in value &&
+            value.label) ||
+          value
+        }
         onClear={() => {
           onChange?.(undefined, undefined);
         }}

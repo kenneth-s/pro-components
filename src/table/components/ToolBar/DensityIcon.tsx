@@ -4,11 +4,12 @@ import React, { useContext } from 'react';
 import { useIntl } from '../../../provider';
 import { TableContext } from '../../Store/Provide';
 
-export type DensitySize = 'middle' | 'small' | 'large' | undefined;
+export type DensitySize = 'middle' | 'medium' | 'small' | 'large' | undefined;
 
-const DensityIcon: React.FC<{ icon?: React.ReactNode }> = ({
-  icon = <ColumnHeightOutlined />,
-}) => {
+const DensityIcon = React.forwardRef<
+  HTMLSpanElement,
+  { icon?: React.ReactNode }
+>(({ icon = <ColumnHeightOutlined /> }, ref) => {
   const counter = useContext(TableContext);
   const intl = useIntl();
 
@@ -19,9 +20,7 @@ const DensityIcon: React.FC<{ icon?: React.ReactNode }> = ({
         onClick: ({ key }) => {
           counter.setTableSize?.(key as DensitySize);
         },
-        style: {
-          width: 80,
-        },
+        // #9619: 不设固定宽度，多语言（长文本）下菜单宽度随内容自适应
         items: [
           {
             key: 'large',
@@ -40,10 +39,12 @@ const DensityIcon: React.FC<{ icon?: React.ReactNode }> = ({
       trigger={['click']}
     >
       <Tooltip title={intl.getMessage('tableToolBar.density', '表格密度')}>
-        <span>{icon}</span>
+        <span ref={ref}>{icon}</span>
       </Tooltip>
     </Dropdown>
   );
-};
+});
+
+DensityIcon.displayName = 'DensityIcon';
 
 export default DensityIcon;

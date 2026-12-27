@@ -11,6 +11,21 @@ const arEG: ProLocale = {
       confirm: 'تأكيد',
       itemUnit: 'عناصر',
     },
+    compactFilter: {
+      placeholder: 'انقر هنا لإضافة شروط التصفية',
+      add: 'إضافة تصفية',
+      expandAll: 'عرض الكل',
+      noMore: 'لا توجد شروط تصفية أخرى',
+      confirm: 'تأكيد',
+      cancel: 'إلغاء',
+      selectAll: 'تحديد الكل',
+      clear: 'مسح',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'موصى به',
+    },
   },
   tableForm: {
     search: 'ابحث',
@@ -73,6 +88,10 @@ const arEG: ProLocale = {
   switch: {
     open: 'مفتوح',
     close: 'غلق',
+  },
+  captcha: {
+    getCaptcha: 'احصل على رمز التحقق',
+    retryAfter: 'أعد المحاولة بعد {count} ثانية',
   },
 };
 

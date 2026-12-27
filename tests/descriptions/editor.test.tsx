@@ -6,7 +6,7 @@ import type {
 import { ProDescriptions } from '@ant-design/pro-components';
 import { useControlledState } from '@rc-component/util';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
-import { Form, InputNumber } from 'antd';
+import { App, Form, InputNumber } from 'antd';
 import React, { act, useCallback, useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 type DataSourceType = {
@@ -110,8 +110,8 @@ const DescriptionsDemo = (
     [props.onEditorChange],
   );
   const [dataSource, setDataSourceInner] = useControlledState<DataSourceType>(
-    props.dataSource as any,
-    props.dataSource,
+    props.dataSource!,
+    props.dataSource!,
   );
   const handleDataSourceChange = useCallback(
     (value: DataSourceType | undefined) => {
@@ -123,35 +123,37 @@ const DescriptionsDemo = (
     [props.onDataSourceChange, setDataSourceInner],
   );
   return (
-    <ProDescriptions<DataSourceType>
-      columns={columns}
-      actionRef={actionRef}
-      request={async () => ({
-        data: defaultData,
-        total: 3,
-        success: true,
-      })}
-      title={
-        <a
-          id="reset_test"
-          onClick={() => {
-            form.resetFields();
-          }}
-        >
-          重置
-        </a>
-      }
-      dataSource={dataSource}
-      onDataSourceChange={handleDataSourceChange}
-      editable={{
-        ...props,
-        form,
-        type: props.type,
-        editableKeys,
-        onSave: props.onSave,
-        onChange: (keys) => setEditorRowKeys(keys),
-      }}
-    />
+    <App>
+      <ProDescriptions<DataSourceType>
+        columns={columns}
+        actionRef={actionRef}
+        request={async () => ({
+          data: defaultData,
+          total: 3,
+          success: true,
+        })}
+        title={
+          <a
+            id="reset_test"
+            onClick={() => {
+              form.resetFields();
+            }}
+          >
+            重置
+          </a>
+        }
+        dataSource={dataSource}
+        onDataSourceChange={handleDataSourceChange}
+        editable={{
+          ...props,
+          form,
+          type: props.type,
+          editableKeys,
+          onSave: props.onSave,
+          onChange: (keys) => setEditorRowKeys(keys),
+        }}
+      />
+    </App>
   );
 };
 
@@ -262,6 +264,29 @@ describe('Descriptions', () => {
     expect(wrapper.container.querySelector('input.ant-input')).toBeTruthy();
     // 编辑模式下应有 form item
     expect(wrapper.container.querySelector('.ant-form-item')).toBeTruthy();
+  });
+
+  it('🐛 #9208 editable textarea fills the available width', () => {
+    const wrapper = render(
+      <ProDescriptions
+        editable={{ editableKeys: ['introduction'] }}
+        columns={[
+          {
+            dataIndex: 'introduction',
+            valueType: 'textarea',
+            fieldProps: { style: { width: '100%' } },
+          },
+        ]}
+        dataSource={{ introduction: 'About me' }}
+      />,
+    );
+
+    const formItem =
+      wrapper.container.querySelector<HTMLElement>('.ant-form-item');
+    expect(formItem).toHaveStyle({ flex: '1', minWidth: '0' });
+    expect(wrapper.container.querySelector('textarea')).toHaveStyle({
+      width: '100%',
+    });
   });
 
   it('📝 columns support editable test', async () => {

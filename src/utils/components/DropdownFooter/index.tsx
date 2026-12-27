@@ -1,7 +1,7 @@
 import { Button, ConfigProvider } from 'antd';
 import { clsx } from 'clsx';
 import React, { useContext } from 'react';
-import { useIntl } from '../../../provider';
+import { useFieldIntl } from '../../../field/internal/useFieldIntl';
 import { useStyle } from './style';
 
 import type { LightFilterFooterRender } from '../../../form/typing';
@@ -11,18 +11,23 @@ type OnClick = (e?: React.MouseEvent) => void;
 export type DropdownFooterProps = {
   onClear?: OnClick;
   onConfirm?: OnClick;
+  clearText?: React.ReactNode;
   disabled?: boolean;
   footerRender?: LightFilterFooterRender;
   children?: React.ReactNode;
 };
 
 const DropdownFooter: React.FC<DropdownFooterProps> = (props) => {
-  const intl = useIntl();
-  const { onClear, onConfirm, disabled, footerRender } = props;
+  const intl = useFieldIntl();
+  const { onClear, onConfirm, clearText, disabled, footerRender } = props;
   const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
   const prefixCls = getPrefixCls('pro-core-dropdown-footer');
   const { wrapSSR, hashId } = useStyle(prefixCls);
-  const defaultFooter = [
+  if (footerRender === false) return null;
+  const customFooter = footerRender?.(onConfirm, onClear);
+  if (customFooter === false) return null;
+
+  const renderDom = customFooter || [
     <Button
       key="clear"
       style={{
@@ -38,7 +43,7 @@ const DropdownFooter: React.FC<DropdownFooterProps> = (props) => {
         e.stopPropagation();
       }}
     >
-      {intl.getMessage('form.lightFilter.clear', '清除')}
+      {clearText ?? intl.getMessage('form.lightFilter.clear', '清除')}
     </Button>,
     <Button
       key="confirm"
@@ -51,12 +56,6 @@ const DropdownFooter: React.FC<DropdownFooterProps> = (props) => {
       {intl.getMessage('form.lightFilter.confirm', '确认')}
     </Button>,
   ];
-
-  if (footerRender === false || footerRender?.(onConfirm, onClear) === false) {
-    return null;
-  }
-
-  const renderDom = footerRender?.(onConfirm, onClear) || defaultFooter;
 
   return wrapSSR(
     <div

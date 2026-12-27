@@ -86,25 +86,50 @@ afterEach(() => {
 });
 
 describe('BasicTable valueType', () => {
+  it('🐛 #9549 preserves precision from a functional percent valueType', async () => {
+    const html = render(
+      <ProTable
+        search={false}
+        options={false}
+        pagination={false}
+        rowKey="key"
+        columns={[
+          {
+            title: '百分比',
+            dataIndex: 'percent',
+            valueType: () => ({
+              type: 'percent',
+              precision: 8,
+            }),
+          },
+        ]}
+        dataSource={[{ key: 1, percent: 0.000001 }]}
+      />,
+    );
+
+    expect(await html.findByText('0.00000100%')).toBeTruthy();
+  });
+
   it('🎏 table support user valueType', async () => {
     const html = render(
       <ProProvider.Provider
-        value={
-          {
-            valueTypeMap: {
-              link: {
-                render: (text: any) => <a id="link">{text}</a>,
-                formItemRender: (_: any, props: any) => (
-                  <Input
-                    placeholder="请输入链接"
-                    id="name"
-                    {...props?.fieldProps}
-                  />
-                ),
-              },
+        value={{
+          token: {} as React.ContextType<typeof ProProvider>['token'],
+          valueTypeMap: {
+            link: {
+              render: (text: unknown) => (
+                <a id="link">{text as React.ReactNode}</a>
+              ),
+              formItemRender: (_: unknown, props) => (
+                <Input
+                  placeholder="请输入链接"
+                  id="name"
+                  {...props?.fieldProps}
+                />
+              ),
             },
-          } as any
-        }
+          },
+        }}
       >
         <ProTable
           form={{
@@ -118,10 +143,16 @@ describe('BasicTable valueType', () => {
 
     expect((await html.findAllByText('TradeCode 0')).length).toBe(1);
 
-    expect(!!html.asFragment().querySelector('input#name')).toBeTruthy();
+    expect(
+      !!html.asFragment().querySelector('input[id$="_name"]'),
+    ).toBeTruthy();
 
     expect(
-      (html.asFragment().querySelector('input#name') as HTMLInputElement).value,
+      (
+        html
+          .asFragment()
+          .querySelector('input[id$="_name"]') as HTMLInputElement
+      ).value,
     ).toBe('TradeCode');
 
     html.unmount();
@@ -130,27 +161,26 @@ describe('BasicTable valueType', () => {
   it('🎏 table valueType render support fieldProps', async () => {
     const html = render(
       <ProProvider.Provider
-        value={
-          {
-            valueTypeMap: {
-              link: {
-                render: (text: any, { fieldProps }: any) => (
-                  <a id="link">
-                    {text}
-                    {fieldProps.color}
-                  </a>
-                ),
-                formItemRender: (_: any, props: any) => (
-                  <Input
-                    placeholder="请输入链接"
-                    id="name"
-                    {...props?.fieldProps}
-                  />
-                ),
-              },
+        value={{
+          token: {} as React.ContextType<typeof ProProvider>['token'],
+          valueTypeMap: {
+            link: {
+              render: (text: unknown, { fieldProps }) => (
+                <a id="link">
+                  {text as React.ReactNode}
+                  {fieldProps?.color as React.ReactNode}
+                </a>
+              ),
+              formItemRender: (_: unknown, props) => (
+                <Input
+                  placeholder="请输入链接"
+                  id="name"
+                  {...props?.fieldProps}
+                />
+              ),
             },
-          } as any
-        }
+          },
+        }}
       >
         <ProTable
           form={{
@@ -164,10 +194,16 @@ describe('BasicTable valueType', () => {
 
     expect((await html.findAllByText('TradeCode 0red')).length).toBe(1);
 
-    expect(!!html.asFragment().querySelector('input#name')).toBeTruthy();
+    expect(
+      !!html.asFragment().querySelector('input[id$="_name"]'),
+    ).toBeTruthy();
 
     expect(
-      (html.asFragment().querySelector('input#name') as HTMLInputElement).value,
+      (
+        html
+          .asFragment()
+          .querySelector('input[id$="_name"]') as HTMLInputElement
+      ).value,
     ).toBe('TradeCode');
 
     html.unmount();
@@ -177,11 +213,14 @@ describe('BasicTable valueType', () => {
     await waitForWaitTime(1200);
 
     act(() => {
-      fireEvent.change(html.baseElement.querySelector('input#treeSelect')!, {
-        target: {
-          value: 'Ja',
+      fireEvent.change(
+        html.baseElement.querySelector('input[id$="_treeSelect"]')!,
+        {
+          target: {
+            value: 'Ja',
+          },
         },
-      });
+      );
     });
     await waitForWaitTime(300);
     expect(
@@ -198,11 +237,14 @@ describe('BasicTable valueType', () => {
     );
 
     act(() => {
-      fireEvent.change(html.baseElement.querySelector('input#treeSelect')!, {
-        target: {
-          value: 'Javasc',
+      fireEvent.change(
+        html.baseElement.querySelector('input[id$="_treeSelect"]')!,
+        {
+          target: {
+            value: 'Javasc',
+          },
         },
-      });
+      );
     });
     await waitForWaitTime(300);
     expect(
@@ -219,7 +261,9 @@ describe('BasicTable valueType', () => {
     );
     // 经过两轮 filter 后，treeSelect 的下拉项仅匹配 Javascript
     // 验证选中项与表格主体均渲染正常
-    expect(html.baseElement.querySelector('input#treeSelect')).toBeTruthy();
+    expect(
+      html.baseElement.querySelector('input[id$="_treeSelect"]'),
+    ).toBeTruthy();
     expect(html.baseElement.querySelector('.ant-table')).toBeTruthy();
 
     html.unmount();

@@ -2,7 +2,8 @@ import { DatePicker } from 'antd';
 import dayjs from 'dayjs';
 import React from 'react';
 import type { IntlType } from '../../../provider';
-import { FieldLabel, parseValueToDay } from '../../../utils';
+import { FieldLabel } from '../../../utils/components/FieldLabel';
+import { parseValueToDay } from '../../../utils/parseValueToMoment';
 import type { ProFieldFC, ProFieldLightProps } from '../../types';
 
 type Props = Parameters<
@@ -13,7 +14,8 @@ type Props = Parameters<
       variant?: 'outlined' | 'borderless' | 'filled' | 'underlined';
       showTime?: boolean;
       picker?: 'time' | 'date' | 'week' | 'month' | 'quarter' | 'year';
-    } & ProFieldLightProps
+    } & ProFieldLightProps,
+    import('antd/es/date-picker').RangePickerProps
   >
 >[0] & {
   format: string;
@@ -35,6 +37,7 @@ export function FieldRangePickerLightEdit(
     formItemRender,
     showTime,
     lightLabel,
+    popoverOpen,
     variant: propsVariant,
     fieldProps,
     open,
@@ -42,17 +45,24 @@ export function FieldRangePickerLightEdit(
     intl,
   } = props;
 
-  const dayValue = parseValueToDay(fieldProps.value) as dayjs.Dayjs[];
+  /** #8863:字符串值按 format 解析,避免非 ISO 格式(如 '23/3/2024')解析失败 */
+  const dayValue = parseValueToDay(fieldProps?.value, format) as [
+    dayjs.Dayjs,
+    dayjs.Dayjs,
+  ];
   const handleRangeChange = (value: unknown) => {
-    fieldProps?.onChange?.(value);
+    (fieldProps?.onChange as ((value: unknown) => void) | undefined)?.(value);
 
     if (!value) {
       setOpen(false);
     }
   };
 
+  const disabled = Array.isArray(fieldProps?.disabled)
+    ? fieldProps.disabled.every(Boolean)
+    : fieldProps?.disabled;
   const handleLabelClick = () => {
-    if (fieldProps.disabled) return;
+    if (disabled) return;
     fieldProps?.onOpenChange?.(true);
     setOpen(true);
   };
@@ -68,16 +78,16 @@ export function FieldRangePickerLightEdit(
             }
           : undefined
       }
-      disabled={fieldProps.disabled}
+      disabled={disabled}
       value={
-        dayValue || open ? (
+        dayValue || open || popoverOpen ? (
           <DatePicker.RangePicker
             picker={picker}
             showTime={showTime}
             format={format}
             {...fieldProps}
             placeholder={
-              fieldProps.placeholder ?? [
+              fieldProps?.placeholder ?? [
                 intl.getMessage('tableForm.selectPlaceholder', '请选择'),
                 intl.getMessage('tableForm.selectPlaceholder', '请选择'),
               ]
@@ -96,12 +106,12 @@ export function FieldRangePickerLightEdit(
       variant={propsVariant}
       allowClear={false}
       ref={lightLabel}
-      downIcon={dayValue || open ? false : undefined}
+      downIcon={dayValue || open || popoverOpen ? false : undefined}
     />
   );
 
   if (formItemRender) {
-    return formItemRender(text, { mode, ...fieldProps }, dom);
+    return formItemRender(text, { ...fieldProps, mode }, dom);
   }
   return dom;
 }

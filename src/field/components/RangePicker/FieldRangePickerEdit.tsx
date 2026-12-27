@@ -2,17 +2,20 @@
 import dayjs from 'dayjs';
 import React from 'react';
 import type { IntlType } from '../../../provider';
-import { parseValueToDay } from '../../../utils';
+import { parseValueToDay } from '../../../utils/parseValueToMoment';
 import type { ProFieldFC } from '../../types';
 
 type Props = Parameters<
-  ProFieldFC<{
-    text: string[];
-    format?: string;
-    variant?: 'outlined' | 'borderless' | 'filled' | 'underlined';
-    showTime?: boolean;
-    picker?: 'time' | 'date' | 'week' | 'month' | 'quarter' | 'year';
-  }>
+  ProFieldFC<
+    {
+      text: string[];
+      format?: string;
+      variant?: 'outlined' | 'borderless' | 'filled' | 'underlined';
+      showTime?: boolean;
+      picker?: 'time' | 'date' | 'week' | 'month' | 'quarter' | 'year';
+    },
+    import('antd/es/date-picker').RangePickerProps
+  >
 >[0] & {
   format: string;
   intl: IntlType;
@@ -31,11 +34,19 @@ export function FieldRangePickerEdit(props: Props, ref: React.Ref<unknown>) {
     variant: propsVariant,
   } = props;
 
-  const dayValue = parseValueToDay(fieldProps.value) as dayjs.Dayjs[];
+  /** #8863:字符串值按 format 解析,避免非 ISO 格式(如 '23/3/2024')解析失败 */
+  const dayValue = parseValueToDay(fieldProps?.value, format) as [
+    dayjs.Dayjs,
+    dayjs.Dayjs,
+  ];
 
   const dom = (
     <DatePicker.RangePicker
-      ref={ref as React.Ref<any>}
+      ref={
+        ref as React.Ref<
+          React.ComponentRef<typeof import('antd').DatePicker.RangePicker>
+        >
+      }
       picker={picker}
       format={format}
       showTime={showTime}
@@ -50,7 +61,7 @@ export function FieldRangePickerEdit(props: Props, ref: React.Ref<unknown>) {
   );
 
   if (formItemRender) {
-    return formItemRender(text, { mode, ...fieldProps }, dom);
+    return formItemRender(text, { ...fieldProps, mode }, dom);
   }
   return dom;
 }

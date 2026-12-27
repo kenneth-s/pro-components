@@ -11,6 +11,21 @@ const koKR: ProLocale = {
       confirm: '확인',
       itemUnit: '건수',
     },
+    compactFilter: {
+      placeholder: '필터 조건을 추가하려면 여기를 클릭하세요',
+      add: '필터 추가',
+      expandAll: '모두 보기',
+      noMore: '더 이상 필터 조건이 없습니다',
+      confirm: '확인',
+      cancel: '취소',
+      selectAll: '모두 선택',
+      clear: '지우기',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: '추천',
+    },
   },
   tableForm: {
     search: '조회',
@@ -73,6 +88,10 @@ const koKR: ProLocale = {
   switch: {
     open: '열림',
     close: '닫힘',
+  },
+  captcha: {
+    getCaptcha: '인증번호 받기',
+    retryAfter: '{count}초 후 재시도',
   },
 };
 

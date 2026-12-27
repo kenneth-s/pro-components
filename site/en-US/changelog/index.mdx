@@ -1,0 +1,803 @@
+---
+title: Changelog
+sidebar: true
+outline: true
+---
+
+# Changelog
+
+## [3.0.0] - 2026-12-15 {#v3-0-0}
+
+### Upgrading from 2.x
+
+- Use Node.js 22.12.0 or later, antd 6.x, and React and React DOM 18 or later.
+- Import components from `@ant-design/pro-components`. Remove direct dependencies on standalone component packages.
+- Follow the [migration guide](https://github.com/ant-design/pro-components/blob/master/site/en-US/docs/migration-guide.mdx) to replace older APIs such as ProTable's `columnsStateMap` with `columnsState` and ProCard's `TabPane` with `tabs.items`.
+
+### Changes since 3.1.16-2
+
+- ProForm
+  - 🐞 `ProFormText`, `ProFormSelect` and `LightFilter.select` now respect `allowClear` on the corresponding antd `ConfigProvider` component. Field settings take precedence. [#8745](https://github.com/ant-design/pro-components/issues/8745)
+  - LightFilter now uses logical alignment for labels. [#9830](https://github.com/ant-design/pro-components/pull/9830)
+  - Cascader uses the native loading state in both regular and light edit modes. [#9834](https://github.com/ant-design/pro-components/pull/9834)
+- ProTable and ProLayout
+  - Split editable table logic into smaller modules, improved performance for 1,000 editable rows and 1,000 menu items, tightened TypeScript definitions and added a check for explicit `any` types. [#9831](https://github.com/ant-design/pro-components/pull/9831)
+
+## [3.1.16-2] - 2026-12-12 {#v3-1-16-2}
+
+### 🐛 Bug Fixes
+
+- ProCard
+  - 🐞 A collapsed card no longer keeps the header border: since #9740 the default skin renders through antd `Card`, and a header with a bottom border (`headerBordered` / `type="inner"`) kept its divider after the card was collapsed — on the `borderless` variant that left a line with nothing below it; when the card is collapsed and the header is its last visible part, the header now gets `border-bottom: none` and `margin-bottom: 0` — antd gives the head `margin-bottom: -1px` so that its border lies over the card border, and without the reset an `inner` header's background would cover the card's bottom border and its square corners would stick out; the border is kept for a collapsed card without `collapsible` that renders `tabs`, since the tabs stay visible below the header; a collapsed bordered card is therefore 1px taller, with the card's own border as its bottom edge [#9826](https://github.com/ant-design/pro-components/pull/9826) [e5e333e49](https://github.com/ant-design/pro-components/commit/e5e333e49)
+- ProField
+  - 🐞 `ProFormCascader` no longer triggers antd 6.7's `suffixIcon` deprecation warning in edit mode: both edit renderers (including the Light one) always passed the deprecated `suffixIcon` to `Cascader`, and antd warns on the presence of the key even when its value is `undefined`; `...fieldProps` is spread after that key, so callers could only override the value, never remove the key; the prop is now the antd 6 `suffix`, with the same semantics (`undefined` = default arrow, a node = loading icon); the underlying rc-select supports it and no public API changes [#9827](https://github.com/ant-design/pro-components/pull/9827) [#9788](https://github.com/ant-design/pro-components/issues/9788) [eb00a780d](https://github.com/ant-design/pro-components/commit/eb00a780d)
+- ProTable
+  - 🐞 The card `variant` inheritance chain is restored: when `cardBordered` was not set, `isBordered` returned `false`, so the table card and the search form card were always passed `variant="borderless"` explicitly, and `ConfigProvider card={{ variant }}` had no effect on a ProTable; the table card also passed its `variant` after spreading `cardProps`, overwriting an explicit `cardProps.variant`, and a partial config such as `cardBordered={{ search: true }}` resolved to `undefined` for the table area and was turned into `borderless` as well. The variant is now resolved in one place by `resolveTableCardVariant`: for the table card `cardBordered` > `cardProps.variant` > `ConfigProvider.card.variant` > borderless; for the search form card `cardBordered` > `ConfigProvider.card.variant` > borderless. `cardBordered` only wins when it is explicit (a boolean, or an object that defines the field for that area) and an `undefined` value falls through to the next step; the last step stays the historical `borderless` default — passing `undefined` through to `ProCard` is not an option, because it falls back to `outlined` and would put a border around every existing ProTable, which is also why the global `ConfigProvider.variant` is deliberately not part of the chain; `isBordered` ships with the package and can be deep-imported, so it still returns `false` when `cardBordered` is not set; the search form now forwards `cardBordered` as `undefined` / `false` / `true`, and its memo comparator already diffs that value; ProList reuses ProTable and gets the same behaviour [#9828](https://github.com/ant-design/pro-components/pull/9828) [9c9520e8c](https://github.com/ant-design/pro-components/commit/9c9520e8c)
+
+### ✅ Tests
+
+- ProCard
+  - ✅ Add regression coverage for the collapsed header border, including the `tabs` exception and the guard case without `headerBordered` [e5e333e49](https://github.com/ant-design/pro-components/commit/e5e333e49)
+- ProField
+  - ✅ Add regression coverage that both Cascader edit renderers stop passing `suffixIcon` and forward the loading icon through `suffix` [eb00a780d](https://github.com/ant-design/pro-components/commit/eb00a780d)
+- ProTable
+  - ✅ Add regression coverage for the table/search card variant chain (32 cases), including partial configs, runtime switching and the default borderless guard [9c9520e8c](https://github.com/ant-design/pro-components/commit/9c9520e8c)
+
+## [3.1.16-1] - 2026-12-09 {#v3-1-16-1}
+
+### 🆕 Features
+
+- ProLayout
+  - 🆕 Add the Arabic (`ar-EG`) locale, covering the `SettingDrawer` texts (41 keys, the same key set as `en-US`); `'ar-EG'` is now part of `LocaleType`; built-in messages are detected from `localStorage.umi_locale` → `window.g_locale` → `navigator.language` and must match exactly, so an app still has to set `ar-EG` (for example through `umi_locale`) when the browser reports `ar` / `ar-SA`; this release does not include an RTL layout and the `SettingDrawer` stays on the right [#9821](https://github.com/ant-design/pro-components/pull/9821) [1853aa88f](https://github.com/ant-design/pro-components/commit/1853aa88f)
+
+### 🐛 Bug Fixes
+
+- ProForm
+  - 🐞 Readonly fields with a non-default `valuePropName` no longer fall back to `-`: `Form.Item` injected the value under `checked` (`ProFormSwitch`) or a custom key, but the props of the inner `Field` go through `omitProFormItemProps`, which strips `valuePropName`, so the readonly text read the default `value` key — and so did the light-mode label when `valuePropName` was overridden through `formItemProps`; the effective `valuePropName`, merged with the same precedence as `Form.Item`, is now passed to the inner `Field`, so the readonly text and the light-mode label read the same key; edit mode is unchanged [#9804](https://github.com/ant-design/pro-components/pull/9804) [763c38963](https://github.com/ant-design/pro-components/commit/763c38963)
+  - 🐞 `onValuesChange` no longer runs `transform` for empty fields: since 3.1.15 `onValuesChange` keeps empty fields, so typing in another field ran the `transform` of an empty one (such as a `dateRange` search column with `search.transform`) and the common `value[0]` access threw `Cannot read properties of undefined`, breaking the `ProTable` search form; empty fields are still kept in the values, but their `transform` now only runs when it would on submit — skipped with the default `omitNil`, still called with `omitNil={false}`; empty strings are not `null` / `undefined`, so the behavior from #9780 is unchanged [#9805](https://github.com/ant-design/pro-components/pull/9805) [#9802](https://github.com/ant-design/pro-components/issues/9802) [d737e7cc7](https://github.com/ant-design/pro-components/commit/d737e7cc7)
+  - 🐞 Request-backed forms mounted together no longer share data: the default `formKey` (the request cache key) came from a module-level counter that was incremented after mount, so forms rendered in the same batch read the same value and, once in-flight requests were deduplicated, the later form never ran its own request and displayed the data of the earlier one (for example two editors that request the same order number through different loaders); the default key is now the form instance's own `curFormKey` (`useRef(nanoid())`, unique from the first render) and an explicit `formKey` still takes precedence [#9816](https://github.com/ant-design/pro-components/pull/9816) [f2f165bad](https://github.com/ant-design/pro-components/commit/f2f165bad)
+  - 🐞 Omitted nested fields are cleared when switching records: switching the edited record through `initialValues` or `request` (from Alice to Bob, who has no phone number) left the previous record's nested value in the form, where it could be saved with the new record; both loading paths tried to clear the old fields and apply the new values in one `setFieldsValue` call, so for a root present in both records the incoming object overwrote the clearing value before antd merged it into the store; the previous roots are now set to `undefined` first, then the incoming record is applied through the same form instance [#9815](https://github.com/ant-design/pro-components/pull/9815) [48617a35c](https://github.com/ant-design/pro-components/commit/48617a35c)
+  - 🐞 Submissions are no longer duplicated while a save is pending: with controlled `loading={false}` the duplicate-submit guard only looked at `loading`, so a second submission reached `onFinish` while the first save was still pending; the pending `onFinish` is now tracked in a ref independently of the controlled `loading` and released in `finally`, where `loading` is also reset, so the form accepts the next submission once the save settles (success, error or a synchronous return) [#9818](https://github.com/ant-design/pro-components/pull/9818) [e1d55bbc4](https://github.com/ant-design/pro-components/commit/e1d55bbc4)
+  - 🐞 `StepsForm` waits for the final step before submitting the wizard: whenever a step had a `name`, its values were handed to the wizard first (on the last step the wizard's `onFinish` saved them right away) and the step's own `onFinish` was awaited afterwards, so the values were already saved when the step check returned `false`; a step `onFinish` that returns `false` now stops there — the step values are not handed to the wizard and the wizard does not advance — while a callback that completes without a return value still permits the final submission [#9817](https://github.com/ant-design/pro-components/pull/9817) [84f6435b2](https://github.com/ant-design/pro-components/commit/84f6435b2)
+  - 🐞 `ProFormList` no longer removes the wrong row when the list is reordered during an async `beforeRemoveRow` confirmation: once approved, the removal still used the index captured at the time of the request, so if the rows had moved meanwhile (for example `actionRef.move(0, 1)`) that index pointed at another row; the target rows are now identified before calling the guard and resolved to their current indices when it approves, and a confirmation whose target row was already removed removes nothing; the guard and `onAfterRemove` still receive the indices the removal was requested with [#9813](https://github.com/ant-design/pro-components/pull/9813) [9c2739926](https://github.com/ant-design/pro-components/commit/9c2739926)
+  - 🐞 Non-array list values are treated the way `Form.List` treats them: when the list value is not an array (such as a string returned by an API), adding a row followed `Form.List` and spread a non-empty string into single-character rows (a number or other non-iterable value threw a `TypeError`); add, move and remove now reset a non-array value to an empty array first; the row count passed to `beforeAddRow` / `beforeRemoveRow` and to the matching callbacks is now read from the current list (a non-array value counts as 0 rows) instead of being derived from the previous render [#9823](https://github.com/ant-design/pro-components/pull/9823) [61db7e1d2](https://github.com/ant-design/pro-components/commit/61db7e1d2)
+  - 🐞 `SchemaForm` type exports no longer end up in runtime bundles: `export * from './typing'` re-exported the type-only module, so the published ESM entry contained a runtime reference to the empty `typing.js` module; it is now `export type *`, the public TypeScript API is unchanged, and `check:build-outputs` verifies that neither the ESM nor the CommonJS `SchemaForm` entry imports that module; the React #130 reported in #9803 (`BetaSchemaForm` rendering as `undefined` after a Mako build) was not reproduced in a minimal fixture, so this entry only covers the verified runtime import [#9806](https://github.com/ant-design/pro-components/pull/9806) [#9803](https://github.com/ant-design/pro-components/issues/9803) [e7dfbaccb](https://github.com/ant-design/pro-components/commit/e7dfbaccb)
+- ProTable
+  - 🐞 `DragSortTable` supports a function `rowKey`: rows were located in `dataSource` by comparing `item[rowKey]` with `data-row-key`, which treated a `rowKey` callback as an object property, so the rows got no sortable position and dragging did nothing; with the `rowKey` prop omitted no row was found either; the rendering record is now handed to `DraggableBodyRow` through `onRow` and the row is located by reference instead of by row key, and the record is only injected while `DraggableBodyRow` is the row that renders, so a custom `components.body.row` no longer receives it as an attribute [#9819](https://github.com/ant-design/pro-components/pull/9819) [0b91b8789](https://github.com/ant-design/pro-components/commit/0b91b8789)
+  - 🐞 Drag sort keeps working under a local filter and with tree data, and rows without a record of their own are left out of sorting: antd renders a copy of every record while a local filter is active, and a copy of a tree parent whose children it sorted or filtered; such rows are located by the row key the copy keeps (`rowKey` prop > `ConfigProvider` `table.rowKey` > default `key` field; with a function `rowKey` the fields are compared instead); rows that cannot be mapped to exactly one record in `dataSource`, such as tree children, render as plain rows without a handle and are not drop targets, and `onDragSortEnd` only receives positions that exist in `dataSource`; with `components.body.row: undefined` the native `<tr>` no longer receives the record as an attribute [#9822](https://github.com/ant-design/pro-components/pull/9822) [12e4c57ca](https://github.com/ant-design/pro-components/commit/12e4c57ca)
+  - 💄 Editable cells with validation rules are aligned with the other cells in the row: the popover branch of `InlineErrorFormItem` passes `help=""` to keep the explain container mounted, so antd treats the item as having help, reads its `margin-bottom` (-5px) and appends an equal, opposite `ant-form-item-margin-offset`; the ruled cell was 5px taller than a cell without rules, so the editing row grew and its control sat 2.5px above the controls next to it; popover errors never take inline space, so the `Form.Item` of that branch is now tagged with `pro-form-item-error-popover` and the margin offset is hidden under it; plain cells are unaffected [#9824](https://github.com/ant-design/pro-components/pull/9824) [ae9b112cb](https://github.com/ant-design/pro-components/commit/ae9b112cb)
+- ProDescriptions
+  - 🐞 `ProDescriptions` requests the new record when `params` change during a request: a boolean flag used to skip repeated requests, so when `params` changed before the first request returned, the request for the new params was skipped and the old request then showed the first record under the new selection; the pending request is now tracked together with its serialized `params`, a `params` change starts the next request right away, repeated `reload` calls with the same params still coalesce, and only the current request can publish data, report an error or clear loading; when `params` or the presence of `request` changes the in-flight request is expired in the commit phase (and loading is turned off when `request` is removed), and `reload` and the loading callback only read committed `params` and callbacks, so a concurrent render that has not committed cannot affect the current request [#9812](https://github.com/ant-design/pro-components/pull/9812) [f93123953](https://github.com/ant-design/pro-components/commit/f93123953)
+- CheckCard
+  - 🐞 `CheckCard.Group` option keys distinguish the value type: options were keyed by `option.value.toString()`, so a number `1` and a string `'1'`, or a boolean `true` and a string `'true'`, shared a React key and React could not reconcile the list — after the options changed, a removed card could stay on screen; the key now carries the value type (`number-1` / `string-1` / `boolean-true`, for sub-groups as well), a sub-group without a value falls back to `title-<type of title>-<title>`, and when the title is missing or is not a string or number the key is the position among such options (inserting an option that has a key of its own before them no longer changes their key, so their collapsed state is kept) [#9814](https://github.com/ant-design/pro-components/pull/9814) [a9f33c1b2](https://github.com/ant-design/pro-components/commit/a9f33c1b2)
+- ProConfigProvider
+  - 🐞 antd component token overrides no longer leak into the global style tokens: since 3.1.15-7 `useStyle` flattened every object under `theme.components.*` into the top level of the Pro style token so that components such as `ProCard` could read them, which also let a component override replace a global token of the same name — setting `theme.components.Tree.colorBgContainer` to transparent turned the `ProTable` search form transparent as well, and a Select `fontSize` override could change a Pro toolbar title; the overrides are now merged by component name with `mergeComponentTokens`, Pro styles keep reading their global tokens, component-level reads such as `token.components.Card.headerFontSize` still work, and an existing Pro Card token override is preserved [#9811](https://github.com/ant-design/pro-components/pull/9811) [#9810](https://github.com/ant-design/pro-components/issues/9810) [41d1fcff9](https://github.com/ant-design/pro-components/commit/41d1fcff9)
+- Utils
+  - 🐞 `merge` no longer breaks `Date` and dayjs instances: any two non-array object values were merged recursively, so when both sides held a `Date`, dayjs, `Map` or other class instance under the same key the result was a plain object without its prototype, and the record an editable table row passed to `onSave` carried a broken date value (`useEditableArray` merges row data with `merge({}, row, data)`); only plain objects are now merged key by key and other values are assigned as a whole, like arrays already were; `merge({ a: { x: 1 } }, { a: null })` still keeps `{ x: 1 }` [#9807](https://github.com/ant-design/pro-components/pull/9807) [d4a2a27ac](https://github.com/ant-design/pro-components/commit/d4a2a27ac)
+  - 🐞 Syncing URL parameters keeps the browser history state: writing the URL back with `replaceState({}, …)` (as `syncToUrl` does) replaced the `state` of the current history entry with an empty object, dropping the state an application stored there (such as a return route) and metadata such as the router's history index; the current entry's `state` is now kept, for both pathname and hash routing [#9820](https://github.com/ant-design/pro-components/pull/9820) [f647fb508](https://github.com/ant-design/pro-components/commit/f647fb508)
+
+### 📖 Documentation
+
+- 📖 Correct the ProLayout `locale` docs and type comment: the prop currently has no effect (it is not read at runtime); with `formatMessage`, menus and titles use that function first, otherwise the built-in messages are detected from `localStorage.umi_locale` → `window.g_locale` → `navigator.language` and only apply on an exact match with a `LocaleType` value; on a mismatch only the built-in messages fall back to `zh-CN`, while a text without a matching message (such as the route `name`) keeps its own default; the documented default is corrected from `navigator.language` to `-` [#9821](https://github.com/ant-design/pro-components/pull/9821) [1853aa88f](https://github.com/ant-design/pro-components/commit/1853aa88f)
+
+### ✅ Tests
+
+- ProForm
+  - ✅ Add regression coverage for readonly fields with a non-default `valuePropName` (`ProFormSwitch`, a custom key, form-level readonly and the light-mode label), `onValuesChange` transforms on empty fields (including inside lists and nested objects), the request cache key isolation, clearing omitted nested fields when switching records (`initialValues` / `request` / an external `form` observed with `Form.useWatch`), duplicate submissions while a save is pending, the final `StepsForm` step waiting for its callback, and `ProFormList` removals confirmed across a reorder plus non-array list values [763c38963](https://github.com/ant-design/pro-components/commit/763c38963) [d737e7cc7](https://github.com/ant-design/pro-components/commit/d737e7cc7) [f2f165bad](https://github.com/ant-design/pro-components/commit/f2f165bad) [48617a35c](https://github.com/ant-design/pro-components/commit/48617a35c) [e1d55bbc4](https://github.com/ant-design/pro-components/commit/e1d55bbc4) [84f6435b2](https://github.com/ant-design/pro-components/commit/84f6435b2) [9c2739926](https://github.com/ant-design/pro-components/commit/9c2739926) [61db7e1d2](https://github.com/ant-design/pro-components/commit/61db7e1d2)
+- ProTable
+  - ✅ Add regression coverage for locating drag sort rows (a function `rowKey`, a key from `ConfigProvider` and the default `key`, a `rowKey` that reads the index across pages, copies rendered under a local filter, tree parent and child rows, a custom `components.body.row`), drive the drag tests with pointer events through PointerSensor, and lock the alignment of editable cells with popover rules [0b91b8789](https://github.com/ant-design/pro-components/commit/0b91b8789) [12e4c57ca](https://github.com/ant-design/pro-components/commit/12e4c57ca) [ae9b112cb](https://github.com/ant-design/pro-components/commit/ae9b112cb)
+- ProDescriptions
+  - ✅ Add regression coverage for the `params` request race (a superseded request succeeding or failing, `request` removed mid-flight, a stale request settling between commit and the passive effect, `reload` and the loading callback while a transition is suspended) [f93123953](https://github.com/ant-design/pro-components/commit/f93123953)
+- CheckCard
+  - ✅ Add regression coverage for option key collisions (flat, nested, the title fallback and the stability of position keys) [a9f33c1b2](https://github.com/ant-design/pro-components/commit/a9f33c1b2)
+- ProConfigProvider
+  - ✅ Add regression coverage for keeping antd component overrides scoped while preserving an existing Pro Card override [41d1fcff9](https://github.com/ant-design/pro-components/commit/41d1fcff9)
+- Utils
+  - ✅ Add regression coverage for `merge` keeping `Date` / dayjs instances (including the editable table `onSave` record) and for URL syncing that keeps the history state under pathname and hash routing [d4a2a27ac](https://github.com/ant-design/pro-components/commit/d4a2a27ac) [f647fb508](https://github.com/ant-design/pro-components/commit/f647fb508)
+
+## [3.1.16-0] - 2026-11-26 {#v3-1-16-0}
+
+### 🐛 Bug Fixes
+
+- ProConfigProvider
+  - 🐞 Global `valueTypeMap` can override built-in value types again: `ProTable` / `ProDescriptions` / `BetaSchemaForm` merged the maps in an order that always let built-in renderers win over user entries, and standalone `ProForm*` components (Text / TextArea / Select / Digit / Money / DatePicker / TimePicker, etc.) plus the date pickers replaced the outer map with their own hardcoded map, so the documented register-or-override capability did not work for built-ins; the map is now merged per key — user entries win, a missing `render` / `formItemRender` falls back to the built-in implementation, and an entry identical to the built-in one is no longer treated as an override (so component-specific logic such as `format` / `picker` / `mergedFieldProps` is preserved); `ProFormMoney` keeps the string `valueType` lookup so global overrides can match, with locale precedence of top-level `locale` > `proFieldProps.locale` > global intl; no public API is removed [#9798](https://github.com/ant-design/pro-components/pull/9798) [#9793](https://github.com/ant-design/pro-components/issues/9793) [3a70c1653](https://github.com/ant-design/pro-components/commit/3a70c1653)
+- ProField / ProForm
+  - 🐞 Date, time and range pickers preserve Dayjs time zones: `parseValueToDay` no longer rebuilds live Dayjs instances as serialized objects, so offsets survive across DST and both display and submit keep the original instant; serialized Dayjs objects are still restored as before and an invalid Dayjs returns null [#9795](https://github.com/ant-design/pro-components/pull/9795) [fe565e061](https://github.com/ant-design/pro-components/commit/fe565e061)
+- ProForm
+  - 🐞 With `destroyOnHidden` and an external `form` instance, `ModalForm` / `DrawerForm` no longer reset the form on close: `afterClose` runs after the content is destroyed, so `BaseForm` is unmounted and its internal formRef is null, which silently skipped the reset and leaked the previous input into the next open; the reset now uses the instance bound during this mount instead of reading the latest `form` prop, which the parent may already have replaced; when the form is still mounted (`forceRender` or the closing animation has not finished) the current instance is reset directly, keeping repeated resets consistent with previous versions [#9792](https://github.com/ant-design/pro-components/pull/9792) [#9789](https://github.com/ant-design/pro-components/issues/9789) [9402065d6](https://github.com/ant-design/pro-components/commit/9402065d6)
+  - 🐞 `LightFilter` follows the global `variant`: resolution follows antd's order — props > field-level `variant` > `ConfigProvider` global `variant` > borderless fallback, with the default unchanged; controls inside the popover no longer hardcode borderless and an explicit `fieldProps.variant` still wins; the one-off `cornerShape: 'squircle'` in `FieldLabel` is removed so capsules share the same corner shape as regular controls at the same `borderRadius` token [f96282d68](https://github.com/ant-design/pro-components/commit/f96282d68)
+- ProTable
+  - 🐞 Editable cells that configure both `formItemRender` and `formItemProps.rules` (the popover branch) no longer lose the custom control's own `onChange` / `onBlur` callbacks to handlers injected by Form.Item without any warning: Form.Item-injected events (`trigger` + `validateTrigger`, including configs inherited from Form) are chained with the control's own handlers using antd's keep-user-handler semantics, while other same-name function props (such as a callable `value`) are still overwritten by injected values as before, avoiding a merged function that returns `undefined` [#9791](https://github.com/ant-design/pro-components/pull/9791) [399dcdf51](https://github.com/ant-design/pro-components/commit/399dcdf51)
+  - 🐞 The delete Popconfirm in editable tables no longer hardcodes `getPopupContainer`, following `ConfigProvider.getPopupContainer` and the antd default mount point again [ba6475b38](https://github.com/ant-design/pro-components/commit/ba6475b38)
+
+### 📖 Documentation
+
+- 📖 Fix broken LICENSE links in the README (`LICENSE.md`) [#9796](https://github.com/ant-design/pro-components/pull/9796)
+
+### ✅ Tests
+
+- ProField / ProForm
+  - ✅ Add regression coverage for Dayjs timezone preservation in date pickers (multiple offsets across DST), `destroyOnHidden` with an external form (including repeated closes under `forceRender`), and `LightFilter` variant resolution [fe565e061](https://github.com/ant-design/pro-components/commit/fe565e061) [9402065d6](https://github.com/ant-design/pro-components/commit/9402065d6) [f96282d68](https://github.com/ant-design/pro-components/commit/f96282d68)
+- ProTable
+  - ✅ Add regression coverage for chaining custom `formItemRender` control callbacks and update the Popconfirm assertions after it mounts to body [399dcdf51](https://github.com/ant-design/pro-components/commit/399dcdf51) [ba6475b38](https://github.com/ant-design/pro-components/commit/ba6475b38)
+- ProConfigProvider
+  - ✅ Add regression coverage for global overrides of built-in value types across ProTable / ProDescriptions / BetaSchemaForm, the date and time pickers, Money / Digit / Select / Text, including partial overrides and nested cases [3a70c1653](https://github.com/ant-design/pro-components/commit/3a70c1653)
+
+## [3.1.15-9] - 2026-11-01 {#v3-1-15-9}
+
+### 🆕 Features
+
+- ProConfigProvider
+  - 🆕 Support antd `theme.zeroRuntime`: Pro component styles are extracted at build time with zero runtime registration; new subpath export `@ant-design/pro-components/static-style-extract` (`extractProStyle`) renders a representative component tree with the same theme/prefix and collects the static CSS [#9785](https://github.com/ant-design/pro-components/pull/9785)
+- CheckCard
+  - 🆕 `styles` now supports `cover` for customizing the cover style [#9773](https://github.com/ant-design/pro-components/pull/9773)
+
+### 🐛 Bug Fixes
+
+- ProForm
+  - 🐞 `omitNil` no longer drops empty strings before transforms run: fields with a `transform` now receive `''` after the user clears the input and can convert it to null / a business marker value; fields without a transform are still filtered as before [#9780](https://github.com/ant-design/pro-components/issues/9780) [3c893a38e](https://github.com/ant-design/pro-components/commit/3c893a38e)
+- ProTable
+  - 🐞 The initial automatic request now goes through the same pipeline as a manual search (including `search.transform`), so fields with `initialValue` + `transform` produce consistent parameter shapes on first load and manual searches [#9781](https://github.com/ant-design/pro-components/issues/9781) [8d5aae64d](https://github.com/ant-design/pro-components/commit/8d5aae64d)
+  - 🐞 Auto merge: when local sort/filter is active (including controlled `sortOrder` / `defaultSortOrder` / `filteredValue` / `defaultFilteredValue`) and a data refresh invalidates the captured snapshot, skip merging for that page instead of computing rowSpan from a stale order; merging resumes after the next table change [d468909f0](https://github.com/ant-design/pro-components/commit/d468909f0)
+  - 💄 Auto merge no longer injects `bordered` by default (respects the antd default, orthogonal to merging); dev builds show a recommendation note when merging is enabled without an explicit `bordered`, which stays fully user-controlled [d468909f0](https://github.com/ant-design/pro-components/commit/d468909f0)
+- ProList
+  - 🐞 Row-level props returned by `rowSelection.getCheckboxProps` (`disabled` / `aria-label`, etc.) are now passed through to the Checkbox / Radio, matching antd Table; rows disabled this way cannot be selected via whole-card clicks either; setting `checked` / `defaultChecked` inside `getCheckboxProps` triggers a warning (selection state is controlled by `selectedRowKeys`) [#9779](https://github.com/ant-design/pro-components/issues/9779) [ac9d05497](https://github.com/ant-design/pro-components/commit/ac9d05497)
+- ProLayout
+  - 🐞 Restore the default token overrides that zero out `activeBarWidth` / `activeBarHeight` / `activeBarBorderWidth` on top navigation menus, fixing the visual regression from #9772 where antd's native underline mixed with the Pro highlight [#9778](https://github.com/ant-design/pro-components/issues/9778) [b42b6ee99](https://github.com/ant-design/pro-components/commit/b42b6ee99)
+- ProConfigProvider
+  - 🐞 Remove unused Pro style nodes after theme changes (reference counting + protection for styles shared across cssinjs caches) so stale theme styles no longer linger [ed81ea13f](https://github.com/ant-design/pro-components/commit/ed81ea13f)
+
+### 📖 Documentation
+
+- 📖 Support Rspress Markdown and llms exports on the docs site [#9783](https://github.com/ant-design/pro-components/pull/9783)
+- 📖 Restore the Vercel docs deployment (patch `@rspress/plugin-sitemap` and add `vercel.json`) [#9782](https://github.com/ant-design/pro-components/pull/9782)
+- 📖 Expand the auto merge docs and demo: column-level `autoMerge`, table-level `mergeFields` multi-column merging, an explicit `bordered={false}` comparison, and the skip/resume behavior under local sort/filter [#9777](https://github.com/ant-design/pro-components/pull/9777)
+- 📖 Document the ModalForm `placement` API [#9775](https://github.com/ant-design/pro-components/pull/9775)
+- 📖 Clarify the ProTable `ellipsis` content truncation behavior [#9776](https://github.com/ant-design/pro-components/pull/9776)
+
+### ✅ Tests
+
+- ProForm
+  - ✅ Add regression coverage for empty-string transforms combined with `omitNil` [3c893a38e](https://github.com/ant-design/pro-components/commit/3c893a38e)
+- ProTable
+  - ✅ Add regression coverage for initial-request transform consistency, auto merge protection under local sort/filter, and `bordered` behavior [8d5aae64d](https://github.com/ant-design/pro-components/commit/8d5aae64d) [d468909f0](https://github.com/ant-design/pro-components/commit/d468909f0)
+- ProList
+  - ✅ Add regression coverage for `rowSelection.getCheckboxProps` passthrough [ac9d05497](https://github.com/ant-design/pro-components/commit/ac9d05497)
+- ProConfigProvider
+  - ✅ Add regression coverage for zeroRuntime static style extraction and unused style cleanup [#9785](https://github.com/ant-design/pro-components/pull/9785) [#9784](https://github.com/ant-design/pro-components/pull/9784)
+
+## [3.1.15-8] - 2026-10-23 {#v3-1-15-8}
+
+### 🗑 Breaking Changes
+
+- ProForm
+  - 🗑 Remove the public `warpField` helper; use `createProFormField` or `useProFormFieldShell` for custom fields [#9751](https://github.com/ant-design/pro-components/pull/9751)
+
+### 🆕 Features
+
+- ProForm
+  - 🆕 Export layout and form shell types (`ProFormGridConfig`, `CommonFormProps`, `BaseFormProps`, `ProFormRef`, `SyncToUrl`, `useGridHelpers`, `getSpanConfig`, `FieldContextProps`, `FormFieldType`, …) and `createProFormField` / `useProFormFieldShell` [#9751](https://github.com/ant-design/pro-components/pull/9751)
+- QueryFilter / ProList / ProCard
+  - 🆕 Extract shared responsive breakpoint helpers; `QueryFilter` `span` accepts Partial configs (missing breakpoints cascade forward like antd `Col`) [#9750](https://github.com/ant-design/pro-components/pull/9750)
+
+### 🐛 Bug Fixes
+
+- ProForm
+  - 🐞 Stop forwarding lowercase `readonly` onto pure-display field children (`children` without `name`/`value`) to avoid Invalid DOM property warnings; ProField-backed readonly behavior is unchanged [#9107](https://github.com/ant-design/pro-components/issues/9107) [18d5a7f2c](https://github.com/ant-design/pro-components/commit/18d5a7f2c)
+- ProTable
+  - 🐞 Keep toolbar `LightFilter` as a flat inline bar instead of wrapping it in a card (regression from #9742); `cardBordered.search` only applies to QueryFilter/Form and is ignored for light filters [c2471f92a](https://github.com/ant-design/pro-components/commit/c2471f92a)
+- ProList
+  - 💄 Restore `token.marginXS` gap between avatar and title in card mode to match list mode [25e6b868c](https://github.com/ant-design/pro-components/commit/25e6b868c)
+- Docs site
+  - 🐞 Fix Vercel / `pnpm site` failures after the Rspress migration when `react-router` was pinned to v6 and could not resolve `react-router/dom` [#9753](https://github.com/ant-design/pro-components/pull/9753)
+  - 🐞 Fix garbled Chinese sidebar labels and repair the stretched homepage hero / information hierarchy [#9754](https://github.com/ant-design/pro-components/pull/9754)
+
+### ⚡️ Performance
+
+- ProForm
+  - ⚡️ Lazy-load `ProFormDependency` and LightFilter popover paths; `LightFilter` injects light renderer via context; `scripts/checkFormTreeShaking.mjs` guards `ProFormText` initial chunk [#9751](https://github.com/ant-design/pro-components/pull/9751)
+- ProField / ProForm
+  - ⚡️ Tighten field `valueType` maps and form field imports to improve tree shaking [0267faf61](https://github.com/ant-design/pro-components/commit/0267faf61)
+
+### 📖 Documentation
+
+- 📖 Migrate the docs site from dumi to Rspress v2 with bilingual routes, demo preview, SSG, sitemap, GA, link checks, and a homepage discovery section [#9747](https://github.com/ant-design/pro-components/pull/9747)
+- 📖 Rebuild homepage information hierarchy (brand hero → search/core components → features), replace the illustration, and fix duplicate image rendering [#9754](https://github.com/ant-design/pro-components/pull/9754)
+
+### 🛠 Other
+
+- 🛠 Bump pnpm to 12.10.1 and move related config into `pnpm-workspace.yaml` [#9748](https://github.com/ant-design/pro-components/pull/9748) [@zzjiaxiang](https://github.com/zzjiaxiang)
+
+### ✅ Tests
+
+- ProForm
+  - ✅ Add coverage for `pickProFormItemProps` / `omitProFormItemProps` passthrough and field-shell paths [#9751](https://github.com/ant-design/pro-components/pull/9751)
+- ProTable
+  - ✅ Lock the regression that keeps LightFilter flat inside the toolbar [c2471f92a](https://github.com/ant-design/pro-components/commit/c2471f92a)
+
+## [3.1.15-7] - 2026-10-10 {#v3-1-15-7}
+
+### 🐛 Bug Fixes
+
+- ProCard
+  - 🐞 Fix oversized gap between title and body content when the header has no bottom border (default, `headerBordered` off): the antd Card head is sized by `minHeight`, so removing only the border left its vertical whitespace stacked with the body padding. Now aligned with the legacy compact layout (`minHeight: auto`, zero bottom spacing, `paddingXS` for small size), with bottom spacing restored when collapsed so the title never sticks to the card edge. `headerBordered` / `inner` keep the antd skin untouched [6f62df36e](https://github.com/ant-design/pro-components/commit/6f62df36e)
+  - 🐞 Fix the loading skeleton sticking to the title with `tabs` + `loading`: the tabs body padding is zeroed internally, so the loading skeleton now carries the content-area padding (`paddingLG`) itself; layout shells (`split` / nested cards) keep the body padding while loading so the antd skeleton is not flush against the edges
+
+### ⚡️ Performance
+
+- ⚡️ Break Form type cycles to enable tree shaking and split field value type maps into async chunks for a smaller main bundle [#9745](https://github.com/ant-design/pro-components/pull/9745)
+
+### 🛠 Other
+
+- 🛠 Remove the internal `PureProField` in favor of `ProField` everywhere, plus a provider scenario refactor (branch archive merged into master) [#9744](https://github.com/ant-design/pro-components/pull/9744)
+
+## [3.1.15-6] - 2026-10-08 {#v3-1-15-6}
+
+### 🐛 Bug Fixes
+
+- ProCard
+  - 🐞 Pass through omitted `variant` to antd Card so it follows ConfigProvider `card.variant` / global `variant` (no hard-coded `outlined`) [2a5a156b2](https://github.com/ant-design/pro-components/commit/2a5a156b2)
+- 🐞 Fix antd accessibility (a11y) and `mask` API console warnings [2ba4598d1](https://github.com/ant-design/pro-components/commit/2ba4598d1)
+
+## [3.1.15-5] - 2026-10-05 {#v3-1-15-5}
+
+### 🐛 Bug Fixes
+
+- ProCard
+  - 🐞 Align the basic card skin with antd `Card` (`ant-pro-card` + `ant-card`) and remove `ant-pro-card-antd-card` [#9740](https://github.com/ant-design/pro-components/pull/9740)
+  - 🐞 Expand the antd path so `collapsible` / `tabs` / nested layouts no longer force `legacy`; collapse hides via CSS while keeping layout-shell children mounted, and only the current card header toggles collapse [#9742](https://github.com/ant-design/pro-components/pull/9742)
+- ProTable
+  - 🐞 Use a real `ProCard` for the search form shell, aligned with `cardBordered` [#9742](https://github.com/ant-design/pro-components/pull/9742)
+- InlineErrorFormItem
+  - 🐞 Auto-open the validation popover when errors appear, and use hover-only trigger so input focus is not interrupted
+
+### ⚡️ Performance
+
+- ⚡️ Remove `swr` and `route-utils` runtime costs; menu routing now uses a built-in lightweight implementation [#9739](https://github.com/ant-design/pro-components/pull/9739)
+
+## [3.1.15-4] - 2026-10-04 {#v3-1-15-4}
+
+### 🐛 Bug Fixes
+
+- BetaSchemaForm
+  - 🐞 Fix form callbacks such as `onValuesChange` and `onFinish` when standalone `layoutType="Embed"` is used, while preserving passthrough inside an existing Form [#8727](https://github.com/ant-design/pro-components/issues/8727)
+  - ✅ Lock the layout switching regression from Form to LightFilter [#8850](https://github.com/ant-design/pro-components/issues/8850)
+- ProFormCaptcha
+  - 🐞 Localize the default captcha and countdown text across all bundled locales [#8899](https://github.com/ant-design/pro-components/issues/8899)
+- ProTable
+  - 🐞 Preserve the explicit `Table.EXPAND_COLUMN` position, and lock Tabs width/ellipsis and formatted valueEnum ellipsis regressions [#8913](https://github.com/ant-design/pro-components/issues/8913) [#8747](https://github.com/ant-design/pro-components/issues/8747) [#8694](https://github.com/ant-design/pro-components/issues/8694)
+  - 📚 Document and demonstrate merged cells through `onCell` rowSpan/colSpan [#8701](https://github.com/ant-design/pro-components/issues/8701)
+- ProLayout
+  - ✅ Lock `layout="mix"`, `splitMenus`, and `siderMenuType="sub"` child-menu rendering [#9310](https://github.com/ant-design/pro-components/issues/9310)
+- Density selector
+  - 💄 Let translated density menu labels determine the dropdown width [#9619](https://github.com/ant-design/pro-components/issues/9619)
+- Parse custom date formats and URL-synchronized second/millisecond timestamps consistently in edit fields [#8863](https://github.com/ant-design/pro-components/issues/8863) [#8810](https://github.com/ant-design/pro-components/issues/8810)
+- Preserve null fields when `omitNil=false`, forward field-level blur validation, and keep formatted ellipsis tooltips aligned with rendered text [#8044](https://github.com/ant-design/pro-components/issues/8044) [#8380](https://github.com/ant-design/pro-components/issues/8380) [#8542](https://github.com/ant-design/pro-components/issues/8542)
+- Refresh Select requests for controlled search values without repeating empty searches, preserve hidden QueryFilter fields, and respect responsive vertical layouts [#8801](https://github.com/ant-design/pro-components/issues/8801) [#8780](https://github.com/ant-design/pro-components/issues/8780) [#8928](https://github.com/ant-design/pro-components/issues/8928) [#8397](https://github.com/ant-design/pro-components/issues/8397) [#8836](https://github.com/ant-design/pro-components/issues/8836)
+- Keep BaseForm `contentRender` items as an array with grid enabled, and allow controlled overlay triggers to open before the form mounts [#8253](https://github.com/ant-design/pro-components/issues/8253) [#9624](https://github.com/ant-design/pro-components/issues/9624)
+- Synchronize changed overlay `initialValues`, late StepsForm request form refs, and wrapped StepForm children [#8834](https://github.com/ant-design/pro-components/issues/8834) [#9165](https://github.com/ant-design/pro-components/issues/9165) [#8624](https://github.com/ant-design/pro-components/issues/8624) [#8108](https://github.com/ant-design/pro-components/issues/8108) [#9021](https://github.com/ant-design/pro-components/issues/9021)
+- Fix nested child form paths when EditableProTable uses a function `rowKey`, with regression coverage for controlled tables inside ProFormList [#8893](https://github.com/ant-design/pro-components/issues/8893) [#6508](https://github.com/ant-design/pro-components/issues/6508)
+- Align whole-entity, nested-list, and ProTable column semantics across the `convertValue` / `transform` pipeline [#8907](https://github.com/ant-design/pro-components/issues/8907) [#8480](https://github.com/ant-design/pro-components/issues/8480) [#9120](https://github.com/ant-design/pro-components/issues/9120) [#9032](https://github.com/ant-design/pro-components/issues/9032)
+- Fix empty arrays, Digit affixes, and numeric valueEnum labels in read/edit display paths [#8848](https://github.com/ant-design/pro-components/issues/8848) [#8844](https://github.com/ant-design/pro-components/issues/8844) [#8517](https://github.com/ant-design/pro-components/issues/8517)
+- Preserve TreeSelect internal open state with user callbacks and document virtual scrolling and half-checked behavior [#9138](https://github.com/ant-design/pro-components/issues/9138) [#8876](https://github.com/ant-design/pro-components/issues/8876) [#8869](https://github.com/ant-design/pro-components/issues/8869)
+- Add regression coverage for throttled remote Select results [#6766](https://github.com/ant-design/pro-components/issues/6766)
+- ProForm
+  - 🐞 Export `ProFormGroup` directly so SSR/ESM bundlers do not read a partially initialized `ProForm.Group` during module evaluation [#8543](https://github.com/ant-design/pro-components/issues/8543)
+- ProFormList
+  - 🐞 Route `actionRef.add` and `actionRef.remove` through `actionGuard`, `onAfterAdd`, and `onAfterRemove` [#8939](https://github.com/ant-design/pro-components/issues/8939)
+  - ✅ Add regressions for copying `preserve={false}` fields, conditional remounts, and first-submit transforms [#8208](https://github.com/ant-design/pro-components/issues/8208) [#8896](https://github.com/ant-design/pro-components/issues/8896) [#8700](https://github.com/ant-design/pro-components/issues/8700)
+- BetaSchemaForm
+  - 🆕 Pass the current row index to function props in `formList` sub-columns [#8561](https://github.com/ant-design/pro-components/issues/8561)
+- ProList
+  - 🐞 Restore `showActions`, `showExtra`, and card action placement, and lock grid gutter and live pagination regressions [#7421](https://github.com/ant-design/pro-components/issues/7421) [#8387](https://github.com/ant-design/pro-components/issues/8387) [#7862](https://github.com/ant-design/pro-components/issues/7862)
+- ProTable
+  - 🆕 Add `options.setting.listItemTitleRender` for adaptive column-setting titles [#9620](https://github.com/ant-design/pro-components/issues/9620)
+- 🐞 Replace antd static `message` calls with `App.useApp()` in `useEditableMap`, `useEditableArray`, and `SettingDrawer` to consume dynamic theme context correctly
+
+### 📖 Documentation
+
+- 📖 Clarify that v3 only publishes the single `@ant-design/pro-components` package, with installation and build diagnostics for antd 6, Umi, Next.js, `rc-util`, `path-to-regexp`, and antd 4 [#9629](https://github.com/ant-design/pro-components/issues/9629)
+- 📖 Add a `forceRender` example and timing guidance for calling `setFieldsValue` before ModalForm's first open [#9628](https://github.com/ant-design/pro-components/issues/9628)
+
+### ✅ Tests
+
+- ✅ Add LoginForm/ProFormGroup SSR coverage and a ModalForm pre-open value regression test
+
+## [3.1.15-2] - 2026-09-27 {#v3-1-15-2}
+
+### 🆕 Features
+
+- EditableProTable
+  - 🔥 `editable.editableKeys` supports cell-level composite keys `` `${rowKey}:${dataIndex}` `` (e.g. `['1:name']` activates only that cell); fully backwards compatible with row keys and can be mixed [#9643](https://github.com/ant-design/pro-components/issues/9643) [b6826ece5](https://github.com/ant-design/pro-components/commit/b6826ece5)
+  - 🆕 `onCell` td props now include `data-editing` / `data-cell-editing` editing state for custom cell interactions (proposal C of #9043) [b6826ece5](https://github.com/ant-design/pro-components/commit/b6826ece5)
+- ProTable
+  - ⚡️ Plain `ellipsis: true` now uses antd Table native CSS ellipsis for much faster rendering on large datasets; columns configured with `tooltip`/`showTitle` or `copyable` keep the Typography rendering path [#9664](https://github.com/ant-design/pro-components/issues/9664) [#8868](https://github.com/ant-design/pro-components/issues/8868) [01fda391d](https://github.com/ant-design/pro-components/commit/01fda391d)
+  - ⚡️ Refactor the per-cell render hot path: `editableKeys` now builds a Set/Map index once per change for O(1) lookups (~5x faster edit-state checks); tables without `editable` no longer wrap `onCell`, and tree data without children skips index registration [84a36700a](https://github.com/ant-design/pro-components/commit/84a36700a)
+- ProForm
+  - 🔥 Add `loadingRender` prop to customize the render while `request` is loading (e.g. `Skeleton`), aligning with antd 5.18+ loading style [#9679](https://github.com/ant-design/pro-components/issues/9679) [803017665](https://github.com/ant-design/pro-components/commit/803017665)
+- ProFormSelect
+  - 🆕 Add top-level `fetchDataOnSearch` prop; when `false`, `request` only fetches once on init and searching filters locally [#9682](https://github.com/ant-design/pro-components/issues/9682) [803017665](https://github.com/ant-design/pro-components/commit/803017665)
+
+### 🐛 Bug Fixes
+
+- ProForm
+  - 🐞 Fix explicit `valueType` being overridden by `valueEnum`/`request` inference [#9002](https://github.com/ant-design/pro-components/issues/9002) [399a1da0b](https://github.com/ant-design/pro-components/commit/399a1da0b)
+  - 🐞 Fix user-provided `noStyle` being overwritten in non-light mode [a96050e33](https://github.com/ant-design/pro-components/commit/a96050e33)
+  - 🐞 Fix fixed-width `ProFormDigit` being pushed apart from `addonAfter` [#9211](https://github.com/ant-design/pro-components/issues/9211) [aa266935f](https://github.com/ant-design/pro-components/commit/aa266935f)
+  - 🐞 Fix `ProFormCheckbox` `readonly` not passed through to antd Checkbox `disabled` [#9107](https://github.com/ant-design/pro-components/issues/9107) [4c8d0f257](https://github.com/ant-design/pro-components/commit/4c8d0f257)
+  - 🐞 Fix duplicate generated input ids for same-name fields [#9144](https://github.com/ant-design/pro-components/issues/9144) [4c8d0f257](https://github.com/ant-design/pro-components/commit/4c8d0f257)
+  - 🐞 Fix `help` prop not passed through on ProForm fields [#9066](https://github.com/ant-design/pro-components/issues/9066) [4c8d0f257](https://github.com/ant-design/pro-components/commit/4c8d0f257)
+  - 🐞 Fix `ProFormMoney` symbol position, separators and `numberFormatOptions` merge for `ru-RU` [#9090](https://github.com/ant-design/pro-components/issues/9090) [4c8d0f257](https://github.com/ant-design/pro-components/commit/4c8d0f257)
+  - 🐞 Fix `ProFormList` `transform` not firing on nested name paths, and duplicated row index when list render receives `[index, key]` [#9129](https://github.com/ant-design/pro-components/issues/9129) [#9238](https://github.com/ant-design/pro-components/issues/9238) [4c8d0f257](https://github.com/ant-design/pro-components/commit/4c8d0f257)
+  - 🐞 Fix `ProFormList` `onAfterAdd` callback arguments not matching the docs [#9102](https://github.com/ant-design/pro-components/issues/9102) [4c8d0f257](https://github.com/ant-design/pro-components/commit/4c8d0f257)
+  - 🐞 Fix `rules`-related props being incorrectly spread onto Fragment when editing rows [#9153](https://github.com/ant-design/pro-components/issues/9153) [4c8d0f257](https://github.com/ant-design/pro-components/commit/4c8d0f257)
+  - 🐞 Fix `onFinish` errors being silently swallowed; now exposed via `console.error` [#9019](https://github.com/ant-design/pro-components/issues/9019) [399a1da0b](https://github.com/ant-design/pro-components/commit/399a1da0b)
+- ProField / ProTable
+  - 🐞 Fix select read-mode enum output not working with `ellipsis` + `copyable` [#8978](https://github.com/ant-design/pro-components/issues/8978) [399a1da0b](https://github.com/ant-design/pro-components/commit/399a1da0b)
+- ProTable
+  - 🐞 Fix `request` receiving `null` sorter/filter defaults on load, pagination and reset [#9161](https://github.com/ant-design/pro-components/pull/9161) [ddbbb1425](https://github.com/ant-design/pro-components/commit/ddbbb1425)
+  - 🐞 Fix DragSortTable remounting the table after data reloads or row selection updates, which caused fixed-header flicker and reset both scroll axes [#8342](https://github.com/ant-design/pro-components/issues/8342) [#8404](https://github.com/ant-design/pro-components/issues/8404)
+  - 🐞 Fix multi-level grouped columns failing to expand, toggle, or reorder in column settings, and grouped CellEditorTable leaf cells failing to enter edit mode [#8988](https://github.com/ant-design/pro-components/issues/8988) [#8133](https://github.com/ant-design/pro-components/issues/8133) [#8880](https://github.com/ant-design/pro-components/issues/8880)
+  - 🐞 Fix EditableProTable editing the wrong filtered row, deleting nested rows on cancel, losing nested row ids in callbacks, and using stale creator records or dynamic validation rules in `name` mode [#8930](https://github.com/ant-design/pro-components/issues/8930) [#8662](https://github.com/ant-design/pro-components/issues/8662) [#7859](https://github.com/ant-design/pro-components/issues/7859) [#8861](https://github.com/ant-design/pro-components/issues/8861) [#8174](https://github.com/ant-design/pro-components/issues/8174) [#9184](https://github.com/ant-design/pro-components/issues/9184)
+- ProDescriptions
+  - 🐞 Fix dependency values not injected into `request` params [#9170](https://github.com/ant-design/pro-components/issues/9170) [4c8d0f257](https://github.com/ant-design/pro-components/commit/4c8d0f257)
+- Provider
+  - 🇺🇸🇨🇳 Fix empty-string locale messages (e.g. vi-VN pagination range) incorrectly falling back to zh-CN [#9016](https://github.com/ant-design/pro-components/issues/9016) [399a1da0b](https://github.com/ant-design/pro-components/commit/399a1da0b)
+
+### 🛠 Other
+
+- 🛠 Override vulnerable transitive dependencies to patched versions (development scope) [1e84af860](https://github.com/ant-design/pro-components/commit/1e84af860)
+- 🛠 Unify esbuild to 0.28+ to clear the development-server alert [301644384](https://github.com/ant-design/pro-components/commit/301644384)
+
+### ✅ Tests
+
+- ✅ Add regression tests for `loadingRender`, `fetchDataOnSearch`, native ellipsis and cell-level `editableKeys`
+- ✅ Lock verified scenarios for #8973, #9033, #9104, #9118, #9119, #9121, #9133, #9142 and related cases
+- ✅ Stabilize flaky editable-table and layout mix snapshot cases [943d09a83](https://github.com/ant-design/pro-components/commit/943d09a83)
+
+## [3.1.15-1] - 2026-09-26 {#v3-1-15-1}
+
+### 🐛 Bug Fixes
+
+- ProForm
+  - 🐞 Fix collapsed LightFilter values not being reset correctly [2dc5c9a67](https://github.com/ant-design/pro-components/commit/2dc5c9a67)
+  - 🐞 Fix LightFilter panel collapsing unexpectedly while typing [#9649](https://github.com/ant-design/pro-components/pull/9649)
+  - 🐞 Fix duplicate labels in LightFilter [#9695](https://github.com/ant-design/pro-components/pull/9695)
+  - 🐞 Fix `ignoreRules` not taking effect in LightFilter [#9166](https://github.com/ant-design/pro-components/pull/9166)
+  - 🐞 Fix query params syncing incorrectly inside hash routes [#8649](https://github.com/ant-design/pro-components/pull/8649)
+  - 🐞 Fix QueryFilter default collapsed item count not taking effect [e42cc49d3](https://github.com/ant-design/pro-components/commit/e42cc49d3)
+  - 🐞 Fix empty values being lost in `onValuesChange` [cbd1dff33](https://github.com/ant-design/pro-components/commit/cbd1dff33)
+  - 🐞 Fix nested date field metadata loss in SchemaForm [#9663](https://github.com/ant-design/pro-components/pull/9663)
+  - 🐞 Fix type errors of custom field bindings in SchemaForm [#8615](https://github.com/ant-design/pro-components/pull/8615) [#8617](https://github.com/ant-design/pro-components/pull/8617)
+  - 🐞 Fix recursive rendering of custom fields [#9676](https://github.com/ant-design/pro-components/pull/9676)
+  - 🐞 Fix `formItemRender` config typing being dropped [#9676](https://github.com/ant-design/pro-components/pull/9676)
+  - 🐞 Fix initial values not converted before transform [#8452](https://github.com/ant-design/pro-components/pull/8452)
+  - 🐞 Fix values being converted repeatedly [#9285](https://github.com/ant-design/pro-components/pull/9285)
+  - 🐞 Support native drawer resizing in DrawerForm [#9675](https://github.com/ant-design/pro-components/pull/9675)
+  - 🐞 Fix broken submit flow when the submit button is hidden [#8648](https://github.com/ant-design/pro-components/pull/8648)
+  - 🐞 Fix external `form` instance not refreshing request values [#8352](https://github.com/ant-design/pro-components/pull/8352)
+  - 🐞 Fix stale form instance used after remount [#9703](https://github.com/ant-design/pro-components/pull/9703)
+  - 🐞 Fix field-level readonly not overriding form mode [a8be297a1](https://github.com/ant-design/pro-components/commit/a8be297a1)
+  - 🐞 Fix field-level layout config not taking effect [66356980c](https://github.com/ant-design/pro-components/commit/66356980c)
+  - 🐞 Fix addon fields being overly restricted [d1f385a2a](https://github.com/ant-design/pro-components/commit/d1f385a2a)
+  - 🐞 Fix default render field props being unexpectedly overridden [4abf70ef6](https://github.com/ant-design/pro-components/commit/4abf70ef6)
+  - 🐞 Export ProForm group props type [8e34e54c5](https://github.com/ant-design/pro-components/commit/8e34e54c5)
+- ProTable
+  - 🐞 Fix the header checkbox of a fixed selection column being covered by adjacent fixed columns [23cd4b86e](https://github.com/ant-design/pro-components/commit/23cd4b86e)
+  - 🐞 Fix runaway scrolling during drag sort [d14d3814a](https://github.com/ant-design/pro-components/commit/d14d3814a)
+  - 🐞 Fix inline validation errors being invisible [59c966cc8](https://github.com/ant-design/pro-components/commit/59c966cc8)
+  - 🐞 Fix offscreen virtual editable rows not being validated [#9553](https://github.com/ant-design/pro-components/pull/9553)
+  - 🐞 Fix values of deleted editable rows lingering [#9051](https://github.com/ant-design/pro-components/pull/9051)
+  - 🐞 Fix fixed columns lost after ColumnSetting drag [#9687](https://github.com/ant-design/pro-components/pull/9687)
+  - 🐞 Fix search form not replaced when filterType changes [#9613](https://github.com/ant-design/pro-components/pull/9613)
+  - 🐞 Fix cached rows not reset when data is cleared [#9203](https://github.com/ant-design/pro-components/pull/9203)
+  - 🐞 Fix incomplete submitted values after form update [#9236](https://github.com/ant-design/pro-components/pull/9236)
+  - 🐞 Fix cell editor changes being lost [#8472](https://github.com/ant-design/pro-components/pull/8472)
+  - 🐞 Fix cancelled form-backed rows not removed [#8664](https://github.com/ant-design/pro-components/pull/8664)
+  - 🐞 Fix editable row validation failing by rowKey [#9280](https://github.com/ant-design/pro-components/pull/9280)
+  - 🐞 Fix option column alignment not taking effect [#9701](https://github.com/ant-design/pro-components/pull/9701)
+  - 🐞 Fix density trigger ref forwarding [#9699](https://github.com/ant-design/pro-components/pull/9699)
+  - ⚡️ Avoid full editable table rerenders [3ba9b4a3f](https://github.com/ant-design/pro-components/commit/3ba9b4a3f)
+- Provider
+  - 🛠 Inject `iconCls` token into the style system and migrate all hardcoded `.anticon` selectors, so ProComponents styles follow a custom `ConfigProvider.iconPrefixCls` correctly [308fe7a2e](https://github.com/ant-design/pro-components/commit/308fe7a2e)
+- ProLayout
+  - 🐞 Fix sider scrollbar colors not following the theme [bd097660f](https://github.com/ant-design/pro-components/commit/bd097660f)
+  - 🐞 Fix ConfigProvider `hashed` setting not inherited [#8473](https://github.com/ant-design/pro-components/pull/8473)
+  - 🐞 Fix empty mobile menu trigger being shown [#7312](https://github.com/ant-design/pro-components/pull/7312)
+  - 🐞 Fix collapsed menu popup not applying tokens [#8095](https://github.com/ant-design/pro-components/pull/8095)
+  - 🐞 Fix sticky content lost under watermark [#9698](https://github.com/ant-design/pro-components/pull/9698)
+  - 🐞 Fix asynchronously loaded menus not expanded [#9697](https://github.com/ant-design/pro-components/pull/9697)
+- ProField
+  - 🐞 Fix functional percent precision [#9549](https://github.com/ant-design/pro-components/pull/9549)
+  - 🐞 Fix long readonly text not wrapping [#8581](https://github.com/ant-design/pro-components/pull/8581)
+  - 🐞 Fix textarea passing showCount in read mode [#8642](https://github.com/ant-design/pro-components/pull/8642)
+  - 🐞 Fix object-form showSearch config not taking effect [#9680](https://github.com/ant-design/pro-components/pull/9680)
+  - 🐞 Fix cleared light select values not reset [#9227](https://github.com/ant-design/pro-components/pull/9227)
+- ProDescriptions
+  - 🐞 Fix editable fields not filling width [91970093b](https://github.com/ant-design/pro-components/commit/91970093b)
+  - 🐞 Fix values not formatted before ellipsis [0de4ddefb](https://github.com/ant-design/pro-components/commit/0de4ddefb)
+- ProSelect
+  - 🐞 Fix request options matched by value incorrectly [#9222](https://github.com/ant-design/pro-components/pull/9222)
+  - 🐞 Fix retained search value not hidden on blur [#9292](https://github.com/ant-design/pro-components/pull/9292)
+- Other
+  - 🛠 Fix src import paths not rewritten in declaration output [#9017](https://github.com/ant-design/pro-components/pull/9017)
+
+### ✅ Tests
+
+- ✅ Add regression test for fixed selection column z-index [23cd4b86e](https://github.com/ant-design/pro-components/commit/23cd4b86e)
+- ✅ Fix flaky editable table case caused by fake timer conflict, and update sider scrollbar snapshot [38addfdb2](https://github.com/ant-design/pro-components/commit/38addfdb2)
+
+## [3.1.14-7] - 2026-08-28 {#v3-1-14-7}
+
+### 🐛 Bug Fixes
+
+- ProCard
+  - 🐞 Fix semantic classNames/styles not applied to the actions area [#9693](https://github.com/ant-design/pro-components/pull/9693)
+- ProDescriptions
+  - 🐞 Fix user styles overridden instead of merged with internal defaults [#9692](https://github.com/ant-design/pro-components/pull/9692)
+- Locale
+  - 🇺🇸🇨🇳 Fix zh-TW typos of line item glyphs [#9691](https://github.com/ant-design/pro-components/pull/9691)
+- Other
+  - 💄 Apply `fontWeightStrong` token to ProList meta title and editable text
+
+## [3.1.14-6] - 2026-07-29 {#v3-1-14-6}
+
+### 🐛 Bug Fixes
+
+- ProTable
+  - 🐞 Fix submitted search fields not being written to the URL, now aligned with `syncToUrl` behavior [#9665](https://github.com/ant-design/pro-components/issues/9665) [#9674](https://github.com/ant-design/pro-components/pull/9674) [@pingfan](https://github.com/pingfan)
+
+### ✅ Tests
+
+- ✅ Add `syncToUrl` search-field regression test to verify URL parameters update correctly after form submission
+
+## [3.1.14-5] - 2026-07-24 {#v3-1-14-5}
+
+### 🐛 Bug Fixes
+
+- ProForm
+  - 🐞 Fix ProFormField components not returning instance via `form.getFieldInstance`. ProFormText, ProFormText.Password, ProFormTextArea, ProFormDigit and other components now correctly return instances [#9673](https://github.com/ant-design/pro-components/issues/9673)
+- ProField
+  - 🐞 Fix ProField forwardRef type declaration, return `ForwardRefExoticComponent` for React 19 + TypeScript 6 compatibility [#9671](https://github.com/ant-design/pro-components/issues/9671) [#9672](https://github.com/ant-design/pro-components/pull/9672) [@Phecda](https://github.com/Phecda)
+
+### ✅ Tests
+
+- ✅ Add `getFieldInstance` regression tests covering text, password, textarea, digit, array name paths, dependencies, and fieldRef coexistence
+
+## [3.1.14-4] - 2026-07-22 {#v3-1-14-4}
+
+### 🐛 Bug Fixes
+
+- ProTable
+  - 🐞 Fix ColumnSetting fixed column sort order and refine the sync between fixed columns and column order [#9556](https://github.com/ant-design/pro-components/pull/9556)
+  - 🐞 Fix ListToolBar padding not adapting dynamically in cardBordered mode
+- Provider
+  - 🐞 Fix CommonJS compatibility by importing from `antd/lib` instead of `antd/es` in CJS output
+
+### 🛠 Misc
+
+- 🛠 Bump dependencies to latest minor versions [#9670](https://github.com/ant-design/pro-components/pull/9670)
+
+## [3.1.14-3] - 2026-07-22 {#v3-1-14-3}
+
+### 🐛 Bug Fixes
+
+- ProTable
+  - 🐞 Fix TS2322 type error when passing ReactNode to `options.search`
+  - 🐞 Fix syncToUrl not writing search fields to URL [#9665](https://github.com/ant-design/pro-components/issues/9665)
+  - 🐞 Fix syncToUrl not triggering when request lacks macrotask [#9096](https://github.com/ant-design/pro-components/issues/9096)
+  - 🐞 Fix ColumnSetting reset not restoring drag order
+  - 🐞 Fix pagination change not triggering syncToUrl [#6967](https://github.com/ant-design/pro-components/issues/6967)
+  - 🐞 Fix EditableTable cancel edit error when form is undefined [#9640](https://github.com/ant-design/pro-components/issues/9640)
+- ProField
+  - 🐞 Fix ColorPicker default preset label hardcoded in English, now uses i18n [#9668](https://github.com/ant-design/pro-components/issues/9668)
+- Utils
+  - 🐞 Fix `isDeepEqualReact` stack overflow on circular refs [#9666](https://github.com/ant-design/pro-components/issues/9666) [#9667](https://github.com/ant-design/pro-components/pull/9667) [@lblblong](https://github.com/lblblong)
+- Provider
+  - 🐞 Add Urdu (ur-PK) locale support [#9218](https://github.com/ant-design/pro-components/issues/9218)
+
+## [3.1.14-0] - 2026-07-05 {#v3-1-14-0}
+
+### 🐛 Bug Fixes
+
+- ProCard
+  - 🐞 Align ProCard styles with antd v6 native Card: borders use `colorBorderSecondary`, shadows use `boxShadowTertiary`, border-radius unified to `borderRadiusLG`, header / body get matching corner radii
+  - 🐞 `variant="borderless"` now defaults to `boxShadowTertiary` light shadow to match antd v6 Card (note: this is an API behavior change; code relying on "borderless = no shadow" must override explicitly)
+  - 🐞 Fix `ghost` mode UI: the ghost card's own padding is now zeroed, `-border` and default shadow are overridden, and the selector is broadened from `> ${componentCls}` to `> *` so custom child nodes inherit the reset too
+
+## [3.1.13-0] - 2026-07-05 {#v3-1-13-0}
+
+### 🐛 Bug Fixes
+
+- ProLayout
+  - 🐞 Fix TS2322 build error in PageHeader `fontSizeHeading4` type cast
+- ProTable
+  - 🐞 Fix card wrapper not rendering when search is disabled but toolbar options exist
+  - 🐞 Fix EditableTable `onChange` firing repeatedly and `useImperativeHandle` deps issue
+  - 🐞 Fix ColumnSetting nested column parent-child sync and stale cache on reset
+  - 🐞 Fix column type definition collapse caused by `&` operator precedence
+  - 🐞 Fix abort signal binding error causing requests to be incorrectly cancelled on rapid reload
+  - 🐞 Fix `visibilitychange` event closure trap and `pageInfo` snapshot overwrite in `useFetchData`
+- ProForm
+  - 🐞 Fix FormItem label and tooltip being incorrectly overridden in light mode
+  - 🐞 Fix DrawerForm redundant `onOpenChange` callback
+  - 🐞 Fix date picker alignment with `valueType` picker and default format
+  - 🐞 Fix FormList date type not properly converting to string on submit [#9631](https://github.com/ant-design/pro-components/pull/9631)
+  - 🐞 Fix week format and submission semantics, unify date range readonly display
+- ProField
+  - 🐞 Fix read-mode date formatting and week/quarter range default format
+  - 🐞 Fix ColorPicker to use antd `ColorPickerProps` type [#9566](https://github.com/ant-design/pro-components/pull/9566)
+  - 🐞 Fix `proFieldParsingText` crashing when rendering `labelInValue` objects in read mode
+  - 🛠 Replace `Input` separator with semantic `span` in DigitRange for better style consistency
+- Provider
+  - 🐞 Fix `dark=false` not properly resetting `darkAlgorithm`
+  - 🐞 Align locale keys and fix i18n strings [#9595](https://github.com/ant-design/pro-components/pull/9595)
+- Utils
+  - 🐞 Fix serialized dayjs parsing, submission conversion, and range text formatting
+  - 🐞 Fix `transformKeySubmitValue` breaking array shape when transforming objects under array parents
+  - 🐞 Fix `useEditableArray` saveRefs leak and missing default values for new rows in `tableName` mode
+  - 🐞 Fix `nanoid` window access crash in SSR/Workers [#9596](https://github.com/ant-design/pro-components/pull/9596)
+- ProList
+  - 🐞 Fix LightWrapper child props merge order causing light filter input to not take effect
+
+### ⚡️ Performance
+
+- ProDescriptions
+  - ⚡️ Stabilize fetch action and memoize schema
+- ProTable
+  - ⚡️ Optimize table rendering with `useMemo` and `useRefFunction`
+- ProList
+  - ⚡️ Extract `renderItem` and add memo for list rendering optimization
+
+### 🛠 Refactoring
+
+- ProCard
+  - 🛠 Refactor component, fix ref forwarding and loading state
+- ProList
+  - 🛠 Replace `useCallback` with `useRefFunction` and fix SSR compatibility
+- ProTable
+  - 🛠 Rename Container to `TableProvider` and optimize persistence logic
+  - 🛠 Clean unused exports and rename `TableStatus` to `FieldStatus`
+- ProForm
+  - 🛠 Extract URL sync logic into standalone hook `useUrlSync`
+  - 🛠 Extract common formatting methods to eliminate duplication
+  - 🛠 LightFilter with explicit field helpers [#9604](https://github.com/ant-design/pro-components/pull/9604)
+  - 🛠 Split ProField light edit into dedicated components [#9598](https://github.com/ant-design/pro-components/pull/9598)
+- ProField
+  - 🛠 Remove `SelectHighlight` from Select [#9633](https://github.com/ant-design/pro-components/pull/9633)
+  - 🛠 Remove `proxyChange` from Digit [#9610](https://github.com/ant-design/pro-components/pull/9610)
+- Provider
+  - 🛠 Refactor i18n and Provider logic, optimize dayjs locale loading
+
+### 🐛 Packaging Fix
+
+- 🐞 Remove `"type": "module"` from `package.json` to fix Node-native ESM loaders (e.g. Vitest) failing to load the CJS `lib/` build [#9656](https://github.com/ant-design/pro-components/issues/9656)
+
+### 📦 Dependencies
+
+- 🔒 Replace `mockjs` with `@faker-js/faker` (fixes CVE-2023-26158)
+- ⬆️ Upgrade `@ant-design/icons`, `@babel/runtime`, `@rc-component/form`, `@rc-component/table`, `@rc-component/util`, `dayjs`
+
+### 📖 Documentation
+
+- 📖 Unify demo filenames to kebab-case naming convention
+- 📖 Fix multiple demo path references in site documentation
+
+---
+
+## [3.1.3-0] - 2026-04-06 {#v3-1-3-0}
+
+### 🗑 Breaking Changes
+
+- ProDescriptions
+  - 🗑 Remove `ProDescriptionsItem` export; use `columns` instead
+  - 🛠 Rename column type to `ProDescriptionsColumn` (`ProDescriptionsItemProps` remains an alias)
+  - 🛠 Tighten `request` return type to `ProDescriptionsRequestResult<T>`; `params` is `Record<string, unknown>`; `onDataSourceChange` may receive `undefined`
+  - 🛠 `ProDescriptionsProps` no longer accepts `items` (generated internally)
+
+### 🐛 Bug Fixes
+
+- Site docs
+  - 🐞 Fix several `
+<code src>` paths that did not match files under `demos/` (e.g. `single-test` → `_single-test`, `debug-demo` → `_debug-demo`, `base_test` → `_base-test`) and correct a `Group//` double-slash path in `group.md`
+
+### 🛠 Refactor / Documentation
+
+- ProForm
+  - ✅ Added schema vs imperative alignment tests (`schemaImperativeAlignment`)
+  - 📖 Internal docs: `docs/internal/form-architecture.md`, `docs/rfc/2026-04-pro-form-architecture-refactor.md` (aligned with current `master` source layout)
+
+---
+
+## [3.1.2-0] - 2026-01-27 {#v3-1-2-0}
+
+### 🐛 Bug Fixes
+
+- useEditableArray
+  - 🐞 Fix type error in `onChange` callback by using type guard to ensure correct array type after filtering
+
+---
+
+## [3.1.1-1] - 2026-01-27 {#v3-1-1-1}
+
+### 📚 Documentation
+
+- 📚 Add Guidelines documentation, including component usage guides, design tokens, and best practices
+  - 📚 Add component usage guides: ProTable, ProForm, ProLayout, ProCard, ModalForm, DrawerForm, StepsForm, EditableProTable
+  - 📚 Add design token documentation: colors, layout, typography
+  - 📚 Add component overview and icon usage guides
+
+---
+
+## [3.1.1-0] - 2026-01-27 {#v3-1-1-0}
+
+### 🐛 Bug Fixes
+
+- ProTable
+  - 🐞 Fix using `getFieldsFormatValue` in `resetAll` to support value transformation [#9403]
+  - 🐞 Fix table component infinite loop issue [#9406]
+
+### 🛠 Refactoring
+
+- Core
+  - 🛠 Replace `useMergedState` with `useControlledState` for improved state management
+- ProTable
+  - 🛠 Enhance column configuration and context management
+- Dependencies
+  - 🛠 Replace `classnames` with `clsx` for improved performance [#9405]
+  - 🛠 Remove unused dependencies [#9402]
+
+---
+
+## [3.1.0-0] - 2025-12-25 {#v3-1-0-0}
+
+### 🚀 New Features
+
+- 🔥 **Upgrade to Ant Design v6**: Full support for Ant Design v6, updating all components to be compatible with the new version API.
+
+### ⚠️ Breaking Changes
+
+- ProCard / CheckCard / StatisticCard
+  - ⚠️ Replace `bodyStyle` prop with `styles` for unified styling configuration.
+- Divider
+  - ⚠️ Replace `orientation` prop with `type` to align with Ant Design v6.
+- Drawer / DrawerForm
+  - ⚠️ Replace `size` prop with `width` for clearer drawer dimension configuration.
+- StepsForm / Group
+  - ⚠️ Replace `direction` prop with `orientation` for unified direction property naming.
+  - ⚠️ Replace `width` prop with `size` for unified size property naming.
+- Tabs
+  - ⚠️ Replace `tabPosition` prop with `tabPlacement` to align with Ant Design v6.
+- ProForm
+  - ⚠️ Replace `Button.Group` with `Space.Compact` for improved form layout.
+- Alert
+  - ⚠️ Use `title` prop instead of the original title configuration method.
+- ProFieldParsingText
+  - ⚠️ Replace `split` prop with `separator` for better semantic clarity.
+
+### 🐛 Bug Fixes
+
+- ProTable
+  - 🐞 Fix nested structure filtering and sorting reset issues, ensuring correct handling of nested columns.
+- SearchSelect
+  - 🐞 Fix handling logic when search value is `undefined`, consistently using empty string.
+  - 🐞 Optimize label retrieval logic to improve data compatibility.
+- Select
+  - 🐞 Remove unused `children` prop to clean up redundant code.
+
+### 💄 Style / UI Improvements
+
+- ColumnSetting / AppsLogoComponents
+  - 💄 Replace `overlayClassName` with `classNames` for unified style class name configuration.
+- ProCard / Layout
+  - 💄 Optimize style class usage for cards and layouts to improve layout consistency.
+
+### 📦 Dependency Updates
+
+- 📦 Upgrade to latest Ant Design v6 version.
+- 📦 Update browser support list, remove IE 11 support.
+
+### 📚 Documentation
+
+- 📚 Update Changelog documentation to record 3.x version update history.
+
+---
+
+## [3.0.0-beta.3] - 2025-07-24 {#v3-0-0-beta-3}
+
+### 🚀 New Features
+
+- 🔥 **ProComponents 3.0 Major Upgrade**: Completely restructured architecture, focusing on Antd@5 support and significantly reducing bundle size.
+- ProTable
+  - 🚀 Performance significantly improved to be on par with Antd.
+- ProForm
+  - 🚀 Optimize Tree Shaking to solve the issue of default binding all components.
+
+### 🐛 Bug Fixes
+
+- ProLayout
+  - 🐞 Fix `Helmet` error when `pageTitleRender` returns non-string values in `useDocumentTitle`.
+
+### 💄 Style / UI Improvements
+
+- ProLayout
+  - 💄 Update menu background property name to simplify code structure.
+
+### 📦 Dependency Updates
+
+- 📦 Upgrade to latest Antd@5 version and remove Antd@4 related dependencies.
+- 📦 Update Prettier to latest version and fix deprecated configuration.
+
+---
+
+## [3.0.0-beta.2] - 2025-07-24 {#v3-0-0-beta-2}
+
+### 🛠 Breaking Changes
+
+- ProLayout
+  - 🛠 Remove deprecated `rightContentRender` and `TabPane` APIs.
+- ProTable
+  - 🛠 Remove deprecated `columnsStateMap` property, use `columnsState` instead.
+- ProCard
+  - 🛠 Remove deprecated `StatisticsCardProps`.
+
+### 📚 Documentation
+
+- 📚 Add migration guide from 2.0 to 3.0.
+- 📚 Polish `index.md` to be more user-friendly.
+
+---
+
+## [3.0.0-beta.1] - 2025-07-24 {#v3-0-0-beta-1}
+
+### 🚀 New Features
+
+- ✨ **Initial Release**: First Beta version of ProComponents 3.0.
+- Core
+  - ✨ Support `ref` forwarding for multiple components to optimize layout and rendering.
+
+### 🛠 Breaking Changes
+
+- Core
+  - 🛠 Remove Antd@4 compatibility support.
+- ProTable
+  - 🛠 Unify `tooltip` props and remove deprecated `tip` prop.
+
+---
+
+## Migration Guide {#migration-guide}
+
+### Upgrading from 2.x to 3.0
+
+#### Major Changes
+
+1. **Remove Antd@4 Compatibility**: Ensure project uses Antd@5.
+2. **Bundle Size Optimization**: Remove compatibility code, reduce bundle size.
+3. **Tree Shaking**: Optimize on-demand loading, reduce unnecessary code.
+
+#### Upgrade Steps
+
+1. Upgrade Antd to 5.x version.
+2. Check and remove Antd@4 related compatibility code.
+3. Update component import methods to leverage Tree Shaking.
+4. Test all functionality to ensure compatibility.
+
+#### Breaking Changes
+
+- No longer supports Antd@4.
+- Some APIs may have changed.
+- Certain compatibility configurations have been removed.
+
+---
+
+## Version Support {#version-support}
+
+| Version | Status                | Support Period |
+| ------- | --------------------- | -------------- |
+| 3.0.x   | 🟢 Active Development | 2025+          |
+
+---
+
+## License {#license}
+
+MIT License

@@ -12,7 +12,7 @@ export const turn = new Keyframes('turn', {
   '50%': { transform: 'rotate(180deg)' },
   '75%': { transform: 'rotate(270deg)' },
   '100%': { transform: 'rotate(360deg)' },
-}) as any;
+});
 
 const genProListStyle: GenerateStyle<ProListToken> = (token) => {
   return {
@@ -36,7 +36,7 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
       },
       '&-polling': {
         [`${token.componentCls}-list-toolbar-setting-item`]: {
-          '.anticon.anticon-reload': {
+          [`${token.iconCls}${token.iconCls}-reload`]: {
             transform: 'rotate(0deg)',
             animationName: turn,
             animationDuration: '1s',
@@ -121,77 +121,9 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
           opacity: '0.85',
         },
       },
-
-      // scroll.y = 'fill': auto-height, only tbody scrolls
-      '&-fill-height': {
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-
-        [`${token.proComponentsCls}-card:not(${token.componentCls}-search)`]: {
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          [`${token.proComponentsCls}-card-body`]: {
-            flex: 1,
-            minHeight: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-          },
-        },
-
-        [`${token.antCls}-table-wrapper`]: {
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-        },
-        [`${token.antCls}-spin`]: {
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-        },
-        [`${token.antCls}-spin-container`]: {
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-        },
-        [`${token.antCls}-table`]: {
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-        },
-        [`${token.antCls}-table-container`]: {
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-        },
-        [`${token.antCls}-table-header`]: {
-          flexShrink: 0,
-        },
-        [`${token.antCls}-table-body`]: {
-          flex: 1,
-          minHeight: 0,
-        },
-        [`${token.antCls}-table-content`]: {
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-        },
-        [`${token.antCls}-table-pagination, ${token.antCls}-pagination${token.antCls}-table-pagination`]: {
-          flexShrink: 0,
-        },
-      },
     },
 
-    [`@media (max-width: ${token.screenXS})px`]: {
+    [`@media (max-width: ${token.screenXS}px)`]: {
       [token.componentCls]: {
         [`${token.antCls}-table`]: {
           width: '100%',

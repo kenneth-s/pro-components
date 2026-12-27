@@ -1,7 +1,6 @@
 import { toArray, useControlledState } from '@rc-component/util';
 import type { FormInstance, StepsProps } from 'antd';
 import { Button, Col, ConfigProvider, Form, Row, Space, Steps } from 'antd';
-import type { FormProviderProps } from 'antd/lib/form/context';
 import { clsx } from 'clsx';
 import React, {
   useCallback,
@@ -13,11 +12,13 @@ import React, {
 } from 'react';
 import { ProConfigProvider, useIntl } from '../../../provider';
 import { merge, useRefFunction } from '../../../utils';
+import type { FormProviderProps } from '../../../utils/antdTypes';
 import type { ProFormInstance } from '../../BaseForm';
 import type { SubmitterProps } from '../../BaseForm/Submitter';
 import type { ProFormProps } from '../ProForm';
-import type { StepFormProps } from './StepForm';
+import type { StepFormProps } from './StepForm.types';
 import StepForm from './StepForm';
+import { StepFormProvide, StepsFormProvide } from './context';
 import { useStyle } from './style';
 
 /**
@@ -28,12 +29,12 @@ export type StepsFormRef = {
    * 合并所有分步表单的 `getFieldsValue`（后者覆盖同名字段，与最终 `onFinish` 合并规则一致）
    * @description 各步表单在 DOM 中均会挂载（非当前步仅隐藏），故包含尚未展示步骤里已有初值/已填值
    */
-  getAllFieldsValue: () => Record<string, any>;
+  getAllFieldsValue: () => Record<string, unknown>;
   /**
    * 合并所有分步表单的 `getFieldsFormatValue`（含 transform）
    * @description 与各步挂载方式同 `getAllFieldsValue`
    */
-  getAllFieldsFormatValue: (omitNil?: boolean) => Record<string, any>;
+  getAllFieldsFormatValue: (omitNil?: boolean) => Record<string, unknown>;
   getCurrentStep: () => number;
   /** 跳转到指定步，不触发表单校验；越界则忽略 */
   setCurrentStep: (stepIndex: number) => void;
@@ -42,7 +43,7 @@ export type StepsFormRef = {
   resetSteps: () => void;
 };
 
-type StepsFormProps<T = Record<string, any>> = {
+type StepsFormProps<T = Record<string, unknown>, CurrentStep = Partial<T>> = {
   /**
    * 返回 true 会重置步数，并且清空表单
    *
@@ -61,8 +62,10 @@ type StepsFormProps<T = Record<string, any>> = {
     }[],
     defaultDom: React.ReactNode,
   ) => React.ReactNode;
-  /** @name 当前展示表单的 formRef */
-  formRef?: React.MutableRefObject<ProFormInstance<any> | undefined | null>;
+  /** 当前步骤的表单实例。默认只保证部分字段，可通过第二个泛型指定当前步骤的字段。 */
+  formRef?: React.MutableRefObject<
+    ProFormInstance<CurrentStep> | undefined | null
+  >;
   /**
    * 分步容器 ref：合并取值、指定步表单实例、无校验跳转等
    * @name 分步容器 ref
@@ -70,7 +73,7 @@ type StepsFormProps<T = Record<string, any>> = {
   stepsFormRef?: React.MutableRefObject<StepsFormRef | null | undefined>;
   /** @name 所有表单的 formMapRef */
   formMapRef?: React.MutableRefObject<
-    React.MutableRefObject<FormInstance<any> | undefined>[]
+    React.MutableRefObject<FormInstance | undefined>[]
   >;
   /**
    * 是否允许点击步骤条切换步骤（不触发表单校验；若多步存在同名字段，合并规则与提交一致）
@@ -99,7 +102,7 @@ type StepsFormProps<T = Record<string, any>> = {
     | SubmitterProps<{
         step: number;
         onPre: () => void;
-        form?: FormInstance<any>;
+        form?: FormInstance;
       }>
     | false;
 
@@ -115,29 +118,7 @@ type StepsFormProps<T = Record<string, any>> = {
   }) => React.ReactNode;
 } & Omit<FormProviderProps, 'children'>;
 
-export const StepsFormProvide = React.createContext<
-  | {
-      regForm: (name: string, props: StepsFormProps<any>) => void;
-      unRegForm: (name: string) => void;
-      onFormFinish: (name: string, formData: any) => void;
-      keyArray: string[];
-      formArrayRef: React.MutableRefObject<
-        React.MutableRefObject<FormInstance<any> | undefined>[]
-      >;
-      loading: boolean;
-      setLoading: (loading: boolean) => void;
-      lastStep: boolean;
-      formMapRef: React.MutableRefObject<Map<string, StepFormProps>>;
-      next: () => void;
-      /** 当前步骤下标，从 0 开始 */
-      current: number;
-      /** 已注册的分步数量 */
-      stepCount: number;
-      /** 跳转到指定步，不触发表单校验；越界则忽略 */
-      setCurrent: (index: number) => void;
-    }
-  | undefined
->(undefined);
+export { StepFormProvide, StepsFormProvide };
 
 /**
  * 获取 StepsForm 上下文（current / setCurrent / stepCount / loading 等），须在 StepsForm 内使用
@@ -203,12 +184,8 @@ const StepsLayoutStrategy: Record<
 /**
  * 给  StepForm 传递信息
  */
-export const StepFormProvide = React.createContext<StepFormProps<any> | null>(
-  null,
-);
-
-function StepsForm<T = Record<string, any>>(
-  props: StepsFormProps<T> & {
+function StepsForm<T = Record<string, unknown>, CurrentStep = Partial<T>>(
+  props: StepsFormProps<T, CurrentStep> & {
     children: React.ReactNode;
   },
 ) {
@@ -236,14 +213,27 @@ function StepsForm<T = Record<string, any>>(
     ...rest
   } = props;
 
-  const formDataRef = useRef(new Map<string, Record<string, any>>());
+  const formDataRef = useRef(new Map<string, Record<string, unknown>>());
   const formMapRef = useRef(new Map<string, StepFormProps>());
   const formArrayRef = useRef<
-    React.MutableRefObject<FormInstance<any> | undefined>[]
+    React.MutableRefObject<FormInstance | undefined>[]
   >([]);
   const [formArray, setFormArray] = useState<string[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const intl = useIntl();
+
+  /**
+   * #8108:分步表单实例的初始化版本号。
+   * request 场景下 BaseForm 先渲染 loading,数据到达后 Form 才挂载、
+   * onInit 才填充 formArrayRef。若 useImperativeHandle 只依赖
+   * [step, formArray.length],实例晚到的赋值不会被同步到外层 formRef,
+   * 外层拿到的会是一直是挂载初期的空对象。StepForm onInit 时 bump
+   * 此版本号强制重新同步。
+   */
+  const [formInitVersion, setFormInitVersion] = useState(0);
+  const onFormInit = useRefFunction(() => {
+    setFormInitVersion((v) => v + 1);
+  });
 
   /**
    * 受控的方式来操作表单
@@ -319,13 +309,13 @@ function StepsForm<T = Record<string, any>>(
 
   useImperativeHandle(formRef, () => {
     return formArrayRef.current[step || 0]?.current;
-  }, [step, formArray.length]);
+  }, [step, formArray.length, formInitVersion]);
 
   useImperativeHandle(
     propsStepsFormRef,
     (): StepsFormRef => ({
       getAllFieldsValue: () => {
-        const parts: Record<string, any>[] = [];
+        const parts: Record<string, unknown>[] = [];
         formArrayRef.current.forEach((ref) => {
           const inst = ref.current;
           if (inst?.getFieldsValue) {
@@ -335,7 +325,7 @@ function StepsForm<T = Record<string, any>>(
         return merge({}, ...parts);
       },
       getAllFieldsFormatValue: (omitNil?: boolean) => {
-        const parts: Record<string, any>[] = [];
+        const parts: Record<string, unknown>[] = [];
         formArrayRef.current.forEach((ref) => {
           const inst = ref.current as ProFormInstance | undefined;
           if (inst?.getFieldsFormatValue) {
@@ -350,8 +340,7 @@ function StepsForm<T = Record<string, any>>(
       },
       getStepFormInstance: (index: number) => {
         return formArrayRef.current[index]?.current as
-          | ProFormInstance
-          | undefined;
+          ProFormInstance | undefined;
       },
       resetSteps: () => {
         formDataRef.current.clear();
@@ -368,18 +357,15 @@ function StepsForm<T = Record<string, any>>(
    * ProForm处理了一下 from 的数据，在其中做了一些操作 如果使用 Provider 自带的，自带的数据处理就无法生效了
    */
   const onFormFinish = useCallback(
-    async (name: string, formData: any) => {
-      formDataRef.current.set(name, formData);
+    async (name: string, formData: unknown) => {
+      formDataRef.current.set(name, formData as Record<string, unknown>);
       // 如果不是最后一步
       if (!lastStep || !onFinish) {
         return;
       }
 
       setLoading(true);
-      const values: any = merge(
-        {},
-        ...Array.from(formDataRef.current.values()),
-      );
+      const values = merge<T>({}, ...Array.from(formDataRef.current.values()));
       try {
         const success = await onFinish(values);
         if (success) {
@@ -399,7 +385,7 @@ function StepsForm<T = Record<string, any>>(
     const itemsProps = {
       items: formArray.map((item) => {
         const itemProps = formMapRef.current.get(item);
-        const stepItemProps: any = {
+        const stepItemProps = {
           key: item,
           title: itemProps?.title,
           ...itemProps?.stepProps,
@@ -525,11 +511,13 @@ function StepsForm<T = Record<string, any>>(
     }
 
     if (submitter?.render) {
-      const submitterProps: any = {
+      const submitterProps = {
         form: formArrayRef.current[step]?.current,
         onSubmit,
         step,
         onPre: prePage,
+        submit: onSubmit,
+        reset: () => formArrayRef.current[step]?.current?.resetFields(),
       };
       return submitter.render(submitterProps, buttons) as React.ReactNode;
     }
@@ -562,13 +550,15 @@ function StepsForm<T = Record<string, any>>(
           key={name}
         >
           <StepFormProvide.Provider
-            value={{
-              ...config,
-              ...formProps,
-              ...itemProps,
-              name,
-              step: index,
-            }}
+            value={
+              {
+                ...config,
+                ...formProps,
+                ...itemProps,
+                name,
+                step: index,
+              } as StepFormProps
+            }
           >
             {item}
           </StepFormProvide.Provider>
@@ -646,6 +636,7 @@ function StepsForm<T = Record<string, any>>(
             lastStep,
             unRegForm,
             onFormFinish,
+            onFormInit,
             current: step,
             stepCount: formArray.length,
             setCurrent: setCurrentStepSafe,
@@ -657,14 +648,14 @@ function StepsForm<T = Record<string, any>>(
     </div>,
   );
 }
-function StepsFormWarp<T = Record<string, any>>(
-  props: StepsFormProps<T> & {
-    children: any;
+function StepsFormWarp<T = Record<string, unknown>, CurrentStep = Partial<T>>(
+  props: StepsFormProps<T, CurrentStep> & {
+    children: React.ReactNode;
   },
 ) {
   return (
     <ProConfigProvider needDeps>
-      <StepsForm<T> {...props} />
+      <StepsForm<T, CurrentStep> {...props} />
     </ProConfigProvider>
   );
 }

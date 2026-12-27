@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { useIntl } from '../../../provider';
+import { useFieldIntl as useIntl } from '../../internal/useFieldIntl';
 import {
   isProFieldEditOrUpdateMode,
   isProFieldReadMode,
@@ -11,9 +11,12 @@ import { FieldTextAreaRead } from './FieldTextAreaRead';
 /**
  * 最基本的组件，就是个普通的 Input.TextArea
  */
-const FieldTextArea: ProFieldFC<{
-  text: string;
-}> = (props, ref) => {
+const FieldTextArea: ProFieldFC<
+  {
+    text: string;
+  },
+  import('antd/es/input').TextAreaProps
+> = (props, ref) => {
   const { mode } = props;
   const intl = useIntl();
 

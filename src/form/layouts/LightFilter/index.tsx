@@ -2,8 +2,6 @@ import { FilterOutlined } from '@ant-design/icons';
 import { omit } from '@rc-component/util';
 import type { FormProps, PopoverProps } from 'antd';
 import { ConfigProvider } from 'antd';
-import type { SizeType } from 'antd/lib/config-provider/SizeContext';
-import type { TooltipPlacement } from 'antd/lib/tooltip';
 import { clsx } from 'clsx';
 import React, {
   useContext,
@@ -14,13 +12,16 @@ import React, {
 } from 'react';
 import { useIntl } from '../../../provider';
 import { FieldLabel, FilterDropdown } from '../../../utils';
+import type { SizeType, TooltipPlacement } from '../../../utils/antdTypes';
 import type { CommonFormProps, ProFormInstance } from '../../BaseForm';
 import { BaseForm } from '../../BaseForm';
 import type { LightFilterFooterRender } from '../../typing';
 import { lightFilterFieldComponents } from './lightFilterFieldComponents';
+import { LightFilterFieldContext } from './LightFilterFieldContext';
+import { renderLightPopoverField } from './renderLightPopoverField';
 import { useStyle } from './style';
 
-export type LightFilterLayoutProps<T, U = Record<string, any>> = {
+export type LightFilterLayoutProps<T, U = Record<string, unknown>> = {
   collapse?: boolean;
   collapseLabel?: React.ReactNode;
   variant?: 'outlined' | 'filled' | 'borderless';
@@ -31,15 +32,27 @@ export type LightFilterLayoutProps<T, U = Record<string, any>> = {
     PopoverProps,
     'children' | 'content' | 'trigger' | 'open' | 'onOpenChange' | 'placement'
   >;
-} & Omit<FormProps<T>, 'onFinish'> &
+} & Omit<FormProps<T>, 'onFinish' | 'onReset'> &
   CommonFormProps<T, U>;
 
+type FilterElement = React.ReactElement<{
+  variant?: string;
+  secondary?: boolean;
+  name: string;
+  valuePropName?: string;
+  label?: React.ReactNode;
+  fieldProps?: Record<string, unknown>;
+  proFieldProps?: Record<string, unknown>;
+  formItemProps?: object;
+  children?: React.ReactNode;
+}>;
 const LightFilterContainer: React.FC<{
   items: React.ReactNode[];
   prefixCls: string;
   size?: SizeType;
-  values: Record<string, any>;
-  onValuesChange: (values: Record<string, any>) => void;
+  values: Record<string, unknown>;
+  initialValues?: Record<string, unknown>;
+  onValuesChange: (values: Record<string, unknown>) => void;
   collapse?: boolean;
   collapseLabel?: React.ReactNode;
   variant?: 'outlined' | 'filled' | 'borderless';
@@ -59,6 +72,7 @@ const LightFilterContainer: React.FC<{
     onValuesChange,
     variant = 'borderless',
     values,
+    initialValues,
     footerRender,
     placement,
     popoverProps,
@@ -68,7 +82,7 @@ const LightFilterContainer: React.FC<{
   const { wrapSSR, hashId } = useStyle(lightFilterClassName);
 
   const [open, setOpen] = useState<boolean>(false);
-  const [moreValues, setMoreValues] = useState<Record<string, any>>(() => ({
+  const [moreValues, setMoreValues] = useState<Record<string, unknown>>(() => ({
     ...values,
   }));
 
@@ -99,9 +113,9 @@ const LightFilterContainer: React.FC<{
   ]);
 
   const { collapseItems, outsideItems } = useMemo(() => {
-    const collapseItemsArr: React.ReactNode[] = [];
-    const outsideItemsArr: React.ReactNode[] = [];
-    items.forEach((item: any) => {
+    const collapseItemsArr: FilterElement[] = [];
+    const outsideItemsArr: FilterElement[] = [];
+    (items as FilterElement[]).forEach((item) => {
       const { secondary } = item.props || {};
       if (secondary || collapse) {
         collapseItemsArr.push(item);
@@ -130,7 +144,7 @@ const LightFilterContainer: React.FC<{
       )}
     >
       <div className={clsx(`${lightFilterClassName}-container`, hashId)}>
-        {outsideItems.map((child: any, index) => {
+        {outsideItems.map((child, index) => {
           if (!child?.props) {
             return child;
           }
@@ -149,14 +163,15 @@ const LightFilterContainer: React.FC<{
                 fieldProps: {
                   ...child.props.fieldProps,
                   placement: newPlacement,
-                  variant: 'borderless',
+                  // 字段显式设置的 fieldProps.variant 优先，其次容器解析出的 variant
+                  variant: child.props.fieldProps?.variant ?? variant,
                 },
                 proFieldProps: {
                   ...child.props.proFieldProps,
                   label: child.props.label,
                   variant,
                 },
-                variant,
+                variant: child.props.variant ?? variant,
               })}
             </div>
           );
@@ -177,6 +192,7 @@ const LightFilterContainer: React.FC<{
               label={collapseLabelNode}
               footerRender={footerRender}
               footer={{
+                clearText: intl.getMessage('tableForm.reset', '重置'),
                 onConfirm: () => {
                   onValuesChange({
                     ...moreValues,
@@ -184,24 +200,30 @@ const LightFilterContainer: React.FC<{
                   setOpen(false);
                 },
                 onClear: () => {
-                  const clearValues = {} as Record<string, any>;
-                  collapseItems.forEach((child: any) => {
+                  const resetValues = {} as Record<string, unknown>;
+                  collapseItems.forEach((child) => {
                     const { name } = child.props;
-                    clearValues[name] = undefined;
+                    resetValues[name] = initialValues?.[name];
                   });
-                  onValuesChange(clearValues);
+                  setMoreValues((currentValues) => ({
+                    ...currentValues,
+                    ...resetValues,
+                  }));
+                  onValuesChange(resetValues);
                 },
               }}
             >
-              {collapseItems.map((child: any) => {
+              {collapseItems.map((child) => {
                 const { key } = child;
                 const { name, fieldProps } = child.props;
-                const newFieldProps = {
+                const newFieldProps: Record<string, unknown> = {
                   ...fieldProps,
-                  onChange: (e: any) => {
+                  onChange: (e: unknown) => {
                     setMoreValues({
                       ...moreValues,
-                      [name]: e?.target ? e.target.value : e,
+                      [name]: (e as { target?: { value: unknown } })?.target
+                        ? (e as { target: { value: unknown } }).target.value
+                        : e,
                     });
                     return false;
                   },
@@ -222,7 +244,7 @@ const LightFilterContainer: React.FC<{
                       fieldProps: {
                         ...newFieldProps,
                         placement: newPlacement,
-                        variant,
+                        variant: fieldProps?.variant ?? variant,
                       },
                     })}
                   </div>
@@ -236,7 +258,7 @@ const LightFilterContainer: React.FC<{
   );
 };
 
-function LightFilterComponent<T = Record<string, any>>(
+function LightFilterComponent<T = Record<string, unknown>>(
   props: LightFilterLayoutProps<T>,
 ) {
   const {
@@ -251,77 +273,118 @@ function LightFilterComponent<T = Record<string, any>>(
     variant,
     footerRender,
     popoverProps,
+    ignoreRules,
     ...reset
   } = props;
-  const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
+  const { getPrefixCls, variant: globalVariant } = useContext(
+    ConfigProvider.ConfigContext,
+  );
   const prefixCls = getPrefixCls('pro-form');
-  const [values, setValues] = useState<Record<string, any>>(() => {
+  // 对齐 antd useVariant 的合并顺序（props > 组件级 config > 全局 variant > 默认）：
+  // 未显式设置时跟随 ConfigProvider 的全局 variant，light 体系兜底仍是 borderless
+  const mergedVariant =
+    variant ??
+    (globalVariant === 'outlined' ||
+    globalVariant === 'filled' ||
+    globalVariant === 'borderless'
+      ? globalVariant
+      : 'borderless');
+  const [values, setValues] = useState<Record<string, unknown>>(() => {
     return { ...initialValues };
   });
-  const formRef = useRef<ProFormInstance>();
+  const formRef = useRef<ProFormInstance<T>>();
 
   // deps 必须是 []：formRef.current 是 mutable value，变化不触发 React 更新，
   // 放入 deps 无意义，且会导致每次渲染都重新执行。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useImperativeHandle(userFormRef, () => formRef.current, []);
+  useImperativeHandle(userFormRef, () => formRef.current!, []);
+
+  const lightFilterFieldContextValue = useMemo(
+    () => ({ renderLightPopoverField }),
+    [],
+  );
 
   return (
-    <BaseForm
-      size={size}
-      formComponentType="LightFilter"
-      initialValues={initialValues}
-      form={userForm}
-      contentRender={(items) => {
-        return (
-          <LightFilterContainer
-            key={JSON.stringify(values || {})}
-            prefixCls={prefixCls}
-            items={items?.flatMap((item: any) => {
-              if (!item || !item?.type) return item;
-              if (item?.type?.displayName === 'ProForm-Group')
-                return item.props.children;
+    <LightFilterFieldContext.Provider value={lightFilterFieldContextValue}>
+      <BaseForm
+        size={size}
+        formComponentType="LightFilter"
+        initialValues={initialValues}
+        form={userForm}
+        contentRender={(items) => {
+          const flatItems = items?.flatMap((item) => {
+            if (!React.isValidElement<{ children?: React.ReactNode }>(item))
               return item;
-            })}
-            size={size}
-            variant={variant || 'borderless'}
-            collapse={collapse}
-            collapseLabel={collapseLabel}
-            placement={placement}
-            popoverProps={popoverProps}
-            values={values || {}}
-            footerRender={footerRender}
-            onValuesChange={(newValues: any) => {
-              const newAllValues = {
-                ...values,
-                ...newValues,
-              };
-              setValues(newAllValues);
-              formRef.current?.setFieldsValue(newAllValues);
-              formRef.current?.submit();
-              if (onValuesChange) {
-                onValuesChange(newValues, newAllValues);
-              }
-            }}
-          />
-        );
-      }}
-      formRef={formRef}
-      formItemProps={{
-        colon: false,
-        labelAlign: 'left',
-      }}
-      fieldProps={{
-        style: {
-          width: undefined,
-        },
-      }}
-      {...omit(reset, ['labelWidth'] as any[])}
-      onValuesChange={(_, allValues) => {
-        setValues(allValues);
-        onValuesChange?.(_, allValues);
-        formRef.current?.submit();
-      }}
-    />
+            if (
+              (item.type as { displayName?: string })?.displayName ===
+              'ProForm-Group'
+            ) {
+              return item.props.children;
+            }
+            return item;
+          });
+          const filterItems = flatItems?.map((item) => {
+            if (!ignoreRules || !React.isValidElement(item)) return item;
+            return React.cloneElement(item as FilterElement, {
+              ...(item.props as Record<string, unknown>),
+              formItemProps: {
+                ...(item as FilterElement).props.formItemProps,
+                rules: [],
+              },
+            });
+          });
+          return (
+            <LightFilterContainer
+              prefixCls={prefixCls}
+              items={filterItems}
+              size={size}
+              variant={mergedVariant}
+              collapse={collapse}
+              collapseLabel={collapseLabel}
+              placement={placement}
+              popoverProps={popoverProps}
+              values={values || {}}
+              initialValues={initialValues}
+              footerRender={footerRender}
+              onValuesChange={(newValues: Record<string, unknown>) => {
+                const newAllValues = {
+                  ...values,
+                  ...newValues,
+                };
+                setValues(newAllValues);
+                formRef.current?.setFieldsValue(
+                  newAllValues as Parameters<
+                    ProFormInstance<T>['setFieldsValue']
+                  >[0],
+                );
+                formRef.current?.submit();
+                if (onValuesChange) {
+                  onValuesChange(newValues as Partial<T>, newAllValues as T);
+                }
+              }}
+            />
+          );
+        }}
+        formRef={formRef}
+        formItemProps={{
+          colon: false,
+          // @ts-expect-error antd 6 accepts logical alignment before its FormLabelAlign declaration does.
+          labelAlign: 'start',
+        }}
+        fieldProps={{
+          style: {
+            width: undefined,
+          },
+        }}
+        {...omit({ ...reset } as typeof reset & { labelWidth?: number }, [
+          'labelWidth',
+        ])}
+        onValuesChange={(_, allValues) => {
+          setValues(allValues);
+          onValuesChange?.(_, allValues);
+          formRef.current?.submit();
+        }}
+      />
+    </LightFilterFieldContext.Provider>
   );
 }
 

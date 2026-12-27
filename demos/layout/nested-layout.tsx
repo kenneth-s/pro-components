@@ -1,84 +1,33 @@
-// UserOutlined / FacebookOutlined / TwitterOutlined 官方都没有 Filled 版本，保留 Outlined
-import {
-  FacebookOutlined,
-  TwitterOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
 import { PageContainer, ProLayout } from '@ant-design/pro-components';
-import complexMenu from './complex-menu';
 
-const Demo = () => (
-  <div
-    style={{
-      height: '100vh',
-    }}
-  >
+const outerRoutes = [
+  { path: '/workspace', name: '工作空间' },
+  { path: '/settings', name: '设置' },
+];
+const innerRoutes = [
+  { path: '/workspace/overview', name: '概览' },
+  { path: '/workspace/members', name: '成员' },
+];
+
+export default () => (
+  <div style={{ minHeight: 480 }}>
     <ProLayout
-      location={{
-        pathname: '/dashboard',
-      }}
+      title="示例系统"
+      location={{ pathname: '/workspace' }}
+      route={{ routes: outerRoutes }}
       fixSiderbar={false}
-      collapsedButtonRender={false}
-      collapsed={false}
-      route={{
-        routes: [
-          {
-            path: '/dashboard',
-            name: '收藏',
-            icon: (
-              <img
-                src="https://gw.alipayobjects.com/zos/antfincdn/UCSef1BATc/nice.svg"
-                width={16}
-                height={16}
-                alt=""
-              />
-            ),
-          },
-          {
-            path: '/dashboard/facebook',
-            name: 'Facebook',
-            // Facebook 是品牌 icon，官方无 Filled 版本，保留 Outlined
-            icon: <FacebookOutlined />,
-          },
-          {
-            path: '/dashboard/twitter',
-            name: 'Twitter',
-            // Twitter 是品牌 icon，官方无 Filled 版本，保留 Outlined
-            icon: <TwitterOutlined />,
-          },
-        ],
-      }}
-      headerRender={false}
     >
       <ProLayout
-        location={{
-          pathname: '/dashboard/overview',
-        }}
-        fixSiderbar={false}
-        route={{
-          routes: complexMenu,
-        }}
-        style={{
-          height: '400px',
-        }}
-        menu={{
-          hideMenuWhenCollapsed: true,
-        }}
-        avatarProps={{
-          icon: <UserOutlined />,
-        }}
-        menuHeaderRender={false}
+        title="工作空间"
+        layout="top"
+        location={{ pathname: '/workspace/overview' }}
+        route={{ routes: innerRoutes }}
+        style={{ minHeight: 360 }}
       >
-        <PageContainer content="欢迎使用">
-          <div>Hello World</div>
+        <PageContainer title="工作空间概览">
+          外层侧栏选择工作空间，内层顶栏显示当前空间的页面。
         </PageContainer>
       </ProLayout>
     </ProLayout>
-  </div>
-);
-
-export default () => (
-  <div>
-    <Demo />
   </div>
 );

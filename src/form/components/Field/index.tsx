@@ -1,56 +1,62 @@
 ﻿import React, { useContext, useMemo } from 'react';
-import { PureProField } from '../../../field';
+import { ProField } from '../../../field';
+import type { FieldLevelRenderer } from '../../../field/ValueTypeToComponent';
 import type { ProFieldValueTypeInput, ProSchema } from '../../../utils';
 import { runFunction, useRefFunction } from '../../../utils';
 import { EditOrReadOnlyContext } from '../../BaseForm/EditOrReadOnlyContext';
 import type { ProFormFieldItemProps } from '../../typing';
-import warpField from '../FormItem/warpField';
+import { createFieldShell } from '../FormItem/createProFormField';
 
 export type ProFormFieldProps<
-  T = any,
-  FiledProps = Record<string, any>,
-> = ProSchema<
-  T,
-  ProFormFieldItemProps<FiledProps> & {
-    mode?: 'edit' | 'read' | 'update';
-    // 用来判断是不是被嵌套渲染的 dom
-    isDefaultDom?: boolean;
-    ref?: any;
-    text?: any;
-    getFieldProps?: () => Record<string, any>;
-    getFormItemProps?: () => Record<string, any>;
-    /**
-     * dependencies value
-     */
-    dependenciesValues?: Record<string, any>;
-    originDependencies?: Record<string, any>;
-  },
-  any,
-  any
->;
+  T = Record<string, unknown>,
+  FiledProps = Record<string, unknown>,
+> = ProFormFieldItemProps<FiledProps> &
+  Omit<
+    ProSchema<
+      T,
+      {
+        mode?: 'edit' | 'read' | 'update';
+        onChange?(value: unknown, ...args: unknown[]): void;
+        // 用来判断是不是被嵌套渲染的 dom
+        isDefaultDom?: boolean;
+        ref?: React.Ref<unknown>;
+        text?: import('../../../utils').ProFieldTextType;
+        getFieldProps?: () => Record<string, unknown>;
+        getFormItemProps?: () => Record<string, unknown>;
+        /**
+         * dependencies value
+         */
+        dependenciesValues?: Record<string, unknown>;
+        originDependencies?: import('antd').FormItemProps['dependencies'];
+      },
+      'form',
+      ProFieldValueTypeInput
+    >,
+    'fieldProps' | 'params' | 'render' | 'formItemRender'
+  > & { render?: FieldLevelRenderer; formItemRender?: FieldLevelRenderer };
 
-const BaseProFormField: React.FC<
+const BaseProFormField = React.forwardRef<
+  unknown,
   ProFormFieldProps & {
-    onChange?: (...args: any) => any;
     autoFocus?: boolean;
   }
-> = (props) => {
+>((props, forwardedRef) => {
   const {
     fieldProps,
     children,
-    labelCol,
-    label,
+    labelCol: _labelCol,
+    label: _label,
     autoFocus,
-    isDefaultDom,
+    isDefaultDom: _isDefaultDom,
     render,
     proFieldProps,
     formItemRender,
     valueType,
-    initialValue,
+    initialValue: _initialValue,
     onChange,
     valueEnum,
     params,
-    name,
+    name: _name,
     dependenciesValues,
     cacheForSwr = false,
     valuePropName = 'value',
@@ -58,6 +64,10 @@ const BaseProFormField: React.FC<
   } = props;
 
   const modeContext = useContext(EditOrReadOnlyContext);
+  const fieldMode =
+    proFieldProps?.mode ??
+    (proFieldProps?.readonly === false ? 'edit' : modeContext.mode) ??
+    'edit';
 
   const propsParams = useMemo(() => {
     // 使用dependencies时 dependenciesValues是有值的
@@ -70,9 +80,9 @@ const BaseProFormField: React.FC<
       : params;
   }, [dependenciesValues, params, restProps.request]);
 
-  const memoUnChange = useRefFunction((...restParams: any) => {
-    if (fieldProps?.onChange) {
-      (fieldProps?.onChange as any)?.(...restParams);
+  const memoUnChange = useRefFunction((...restParams: unknown[]) => {
+    if (typeof fieldProps?.onChange === 'function') {
+      fieldProps?.onChange?.(...restParams);
       return;
     }
   });
@@ -90,16 +100,19 @@ const BaseProFormField: React.FC<
     // 防止 formItem 的值被吃掉
     if (children) {
       if (React.isValidElement(children)) {
+        // readonly 透传给经过 ProField 的字段即可；纯展示形态（children）里
+        // 它会被铺到展示容器 DOM 上（Space/div），触发 React 非法属性告警，予以剔除
+        const { readonly: _readonly, ...restWithoutReadonly } = restProps;
         return React.cloneElement(children, {
-          ...restProps,
-          onChange: (...restParams: any) => {
-            if (fieldProps?.onChange) {
-              (fieldProps?.onChange as any)?.(...restParams);
+          ...restWithoutReadonly,
+          onChange: (...restParams: [unknown, ...unknown[]]) => {
+            if (typeof fieldProps?.onChange === 'function') {
+              fieldProps?.onChange?.(...restParams);
               return;
             }
             onChange?.(...restParams);
           },
-          ...((children?.props as any) || {}),
+          ...(children?.props || {}),
         });
       }
       return <>{children}</>;
@@ -112,27 +125,45 @@ const BaseProFormField: React.FC<
   }
 
   return (
-    <PureProField
-      text={fieldProps?.[valuePropName]}
-      render={render as any}
-      formItemRender={formItemRender as any}
-      valueType={(valueType ?? 'text') as ProFieldValueTypeInput}
+    <ProField
+      ref={forwardedRef}
+      text={
+        fieldProps?.[valuePropName] as import('../../../utils').ProFieldTextType
+      }
+      render={
+        render as import('../../../field/types').ProFieldPropsType['render']
+      }
+      formItemRender={
+        formItemRender as import('../../../field/types').ProFieldPropsType['formItemRender']
+      }
+      // #9002 保持 valueType 为 undefined 透传（缺省标记），不要在此处补 'text'：
+      // ProFieldCore 依据「是否显式传入」决定 valueEnum → select 的智能推断
+      valueType={valueType as ProFieldValueTypeInput}
       cacheForSwr={cacheForSwr}
       fieldProps={memoFieldProps}
       valueEnum={runFunction(valueEnum)}
-      {...proFieldProps}
+      {...(proFieldProps as Omit<typeof proFieldProps, 'render'>)}
       {...restProps}
-      mode={proFieldProps?.mode || modeContext.mode || 'edit'}
+      mode={fieldMode}
       params={propsParams}
     />
   );
-};
+});
+BaseProFormField.displayName = 'ProFormComponent';
 
-const ProFormField = warpField<ProFormFieldProps>?.(BaseProFormField) as <
-  FiledProps,
-  DataType = Record<string, any>,
->(
-  props: ProFormFieldProps<DataType, FiledProps>,
-) => React.ReactElement;
+// SchemaForm supplies resolved values, while table cells already have a
+// synchronous subscription available. Standalone fields load it on demand.
+export function createFieldWithDependency(
+  branch?: Parameters<typeof createFieldShell>[2],
+) {
+  return createFieldShell<ProFormFieldProps>(
+    BaseProFormField as React.ComponentType<ProFormFieldProps>,
+    undefined,
+    branch,
+  ) as <FiledProps, DataType = Record<string, unknown>>(
+    props: ProFormFieldProps<DataType, FiledProps>,
+  ) => React.ReactElement;
+}
 
+const ProFormField = createFieldWithDependency();
 export default ProFormField;

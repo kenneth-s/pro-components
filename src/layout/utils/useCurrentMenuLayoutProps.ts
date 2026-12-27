@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { omitUndefined } from '../../utils';
+﻿import { useEffect, useState } from 'react';
+import { omitUndefined } from '../../utils/omitUndefined';
 import type { ProSettings } from '../defaultSettings';
 
 const useCurrentMenuLayoutProps = (currentMenu: ProSettings) => {
@@ -13,15 +13,17 @@ const useCurrentMenuLayoutProps = (currentMenu: ProSettings) => {
           typeof currentMenu.layout !== 'object'
             ? currentMenu.layout
             : undefined,
+        navTheme: currentMenu.navTheme,
         menuRender: currentMenu.menuRender,
         footerRender: currentMenu.footerRender,
         menuHeaderRender: currentMenu.menuHeaderRender,
         headerRender: currentMenu.headerRender,
         fixSiderbar: currentMenu.fixSiderbar,
-      }),
+      }) ?? {},
     );
   }, [
     currentMenu.layout,
+    currentMenu.navTheme,
     currentMenu.menuRender,
     currentMenu.footerRender,
     currentMenu.menuHeaderRender,

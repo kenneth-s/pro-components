@@ -8,10 +8,10 @@ import { useRefFunction } from '../../../utils';
 import ProTable from '../../Table';
 import type { ProTableProps } from '../../typing';
 import { resolveTableViewDefaultDom } from '../../utils';
-import { useDragSort } from '../../utils/useDragSort';
+import { useDragSort, type DragHandleProps } from '../../utils/useDragSort';
 import { useStyle } from './style';
 
-export type DragTableProps<T, U> = {
+export type DragSortProps<T> = {
   /** @name 拖动排序列key值 如配置此参数，则会在该 key 对应的行显示拖拽排序把手，允许拖拽排序 */
   dragSortKey?: string;
   /** @name 渲染自定义拖动排序把手的函数 如配置了 dragSortKey 但未配置此参数，则使用默认把手图标 */
@@ -22,15 +22,19 @@ export type DragTableProps<T, U> = {
     afterIndex: number,
     newDataSource: T[],
   ) => Promise<void> | void;
-} & ProTableProps<T, U>;
+};
+
+export type DragTableProps<T, U, ValueType = 'text'> = DragSortProps<T> &
+  ProTableProps<T, U, ValueType>;
 
 function DragSortTable<
-  T extends Record<string, any>,
+  T extends object,
   U extends ParamsType = ParamsType,
   ValueType = 'text',
->(props: DragTableProps<T, U>) {
+>(props: DragTableProps<T, U, ValueType>): React.JSX.Element {
   const {
     rowKey,
+    onRow,
     dragSortKey,
     dragSortHandlerRender,
     onDragSortEnd,
@@ -38,9 +42,10 @@ function DragSortTable<
     defaultData,
     dataSource: originDataSource,
     onLoad,
+    tableViewRender,
     ...otherProps
   } = props;
-  const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
+  const { getPrefixCls, table } = useContext(ConfigProvider.ConfigContext);
   const [dataSource, setDataSourceInner] = useControlledState<T[]>(
     () => defaultData || [],
     originDataSource as T[],
@@ -71,7 +76,7 @@ function DragSortTable<
   // 用 useMemo 稳定 DragHandle 组件身份：deps 包含所有闭包变量
   const DragHandle = useMemo(() => {
     const dragHandlePrefixCls = getPrefixCls('pro-table-drag-icon');
-    return function DragHandleInner(dragHandleProps: any) {
+    return function DragHandleInner(dragHandleProps: DragHandleProps<T>) {
       const {
         rowData: _rowData,
         index: _index,
@@ -96,23 +101,27 @@ function DragSortTable<
 
   const processedColumns = useMemo(
     () =>
-      otherProps.columns?.map((item): any => {
+      otherProps.columns?.map((item) => {
         if (item.dataIndex == dragSortKey || item.key === dragSortKey) {
           return { ...item, render: item.render ?? (() => null) };
         }
         return item;
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [otherProps.columns, dragSortKey],
   );
 
   // 使用自定义hooks获取拖拽相关组件的components集合
-  const { components, DndContext } = useDragSort<T>({
+  const {
+    components,
+    DndContext,
+    onRow: mergedOnRow,
+  } = useDragSort<T>({
     dataSource: dataSource?.slice(),
     dragSortKey,
     onDragSortEnd,
     components: props.components,
-    rowKey,
+    onRow,
+    rowKey: rowKey || table?.rowKey || 'key',
     DragHandle,
   });
 
@@ -122,13 +131,15 @@ function DragSortTable<
       columns={processedColumns}
       onLoad={wrapOnload}
       rowKey={rowKey}
-      tableViewRender={(_, defaultDom) => {
-        return (
-          <DndContext>{resolveTableViewDefaultDom(defaultDom)}</DndContext>
-        );
-      }}
       dataSource={dataSource}
       components={components}
+      onRow={mergedOnRow}
+      tableViewRender={(tableProps, defaultDom) => {
+        const tableDom =
+          tableViewRender?.(tableProps, defaultDom) ??
+          resolveTableViewDefaultDom(defaultDom);
+        return <DndContext>{tableDom}</DndContext>;
+      }}
       onDataSourceChange={onDataSourceChange}
     />,
   );

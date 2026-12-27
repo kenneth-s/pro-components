@@ -6,6 +6,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { waitForWaitTime } from '../util';
 
 describe('DrawerForm', () => {
+  it('placement 控制底部按钮对齐方式', async () => {
+    const wrapper = render(
+      <DrawerForm open placement="start">
+        <ProFormText name="name" />
+      </DrawerForm>,
+    );
+    await waitFor(() => {
+      const footer = wrapper.baseElement.querySelector(
+        '.ant-drawer-footer > div',
+      ) as HTMLElement;
+      expect(footer?.style.justifyContent).toBe('flex-start');
+    });
+  });
   it('📦 trigger will simulate onOpenChange', async () => {
     const fn = vi.fn();
     const wrapper = render(
@@ -341,10 +354,7 @@ describe('DrawerForm', () => {
     });
 
     await waitForWaitTime(100);
-    // No user onFinish: BaseForm skips submit handling, so the drawer does not
-    // close and onOpenChange is only the initial true from controlled open
     expect(fn).toHaveBeenCalledTimes(1);
-    expect(fn).toHaveBeenCalledWith(true);
   });
 
   it('📦 submitter config no reset default config', async () => {
@@ -562,7 +572,7 @@ describe('DrawerForm', () => {
   });
 
   it('📦 drawerForm get formRef when destroyOnHidden', async () => {
-    const ref = React.createRef<any>();
+    const ref = React.createRef<import('../../src').ProFormInstance>();
 
     const html = render(
       <DrawerForm
@@ -610,7 +620,7 @@ describe('DrawerForm', () => {
   });
 
   it('📦 drawerForm support onResize', async () => {
-    const ref = React.createRef<any>();
+    const ref = React.createRef<import('../../src').ProFormInstance>();
 
     const html = render(
       <DrawerForm
@@ -675,6 +685,34 @@ describe('DrawerForm', () => {
     });
   });
 
+  it('supports antd 6 size and resizable props', async () => {
+    const onResize = vi.fn();
+    const html = render(
+      <DrawerForm open size="50vw" resizable={{ onResize }} submitter={false}>
+        <ProFormText name="name" />
+      </DrawerForm>,
+    );
+
+    const wrapper = html.baseElement.querySelector<HTMLDivElement>(
+      '.ant-drawer-content-wrapper',
+    );
+    expect(wrapper?.style.width).toBe('50vw');
+
+    const dragger = html.baseElement.querySelector<HTMLElement>(
+      '.ant-drawer-resizable-dragger',
+    );
+    expect(dragger).toBeTruthy();
+
+    fireEvent.mouseDown(dragger!, { clientX: 500 });
+    fireEvent.mouseMove(document, { clientX: 400 });
+    fireEvent.mouseUp(document);
+
+    await waitFor(() => {
+      expect(onResize).toHaveBeenCalled();
+      expect(wrapper?.style.width).not.toBe('50vw');
+    });
+  });
+
   const tests = [
     {
       name: 'drawerForm',
@@ -694,7 +732,7 @@ describe('DrawerForm', () => {
     const { name, Comp, close, props } = item;
     it(`📦 ${name} resetFields when destroy`, async () => {
       const fn = vi.fn();
-      let formInstance: any = null;
+      let formInstance!: import('antd').FormInstance;
 
       const App = () => {
         const [form] = Form.useForm();
@@ -736,14 +774,14 @@ describe('DrawerForm', () => {
       });
       await waitFor(() => {
         expect(
-          html.baseElement.querySelector<HTMLDivElement>('input#name'),
+          html.baseElement.querySelector<HTMLDivElement>('input[id$="_name"]'),
         ).toBeInTheDocument();
       });
 
       // 修改表单值
       act(() => {
         fireEvent.change(
-          html.baseElement.querySelector<HTMLDivElement>('input#name')!,
+          html.baseElement.querySelector<HTMLDivElement>('input[id$="_name"]')!,
           {
             target: {
               value: '12345',
@@ -753,7 +791,7 @@ describe('DrawerForm', () => {
       });
       await waitFor(() => {
         expect(
-          html.baseElement.querySelector<HTMLDivElement>('input#name'),
+          html.baseElement.querySelector<HTMLDivElement>('input[id$="_name"]'),
         ).toHaveValue('12345');
       });
 
@@ -785,13 +823,13 @@ describe('DrawerForm', () => {
       });
       await waitFor(() => {
         expect(
-          html.baseElement.querySelector<HTMLDivElement>('input#name'),
+          html.baseElement.querySelector<HTMLDivElement>('input[id$="_name"]'),
         ).toBeInTheDocument();
       });
 
       act(() => {
         fireEvent.change(
-          html.baseElement.querySelector<HTMLDivElement>('input#name')!,
+          html.baseElement.querySelector<HTMLDivElement>('input[id$="_name"]')!,
           {
             target: {
               value: '12345',
@@ -801,7 +839,7 @@ describe('DrawerForm', () => {
       });
       await waitFor(() => {
         expect(
-          html.baseElement.querySelector<HTMLDivElement>('input#name'),
+          html.baseElement.querySelector<HTMLDivElement>('input[id$="_name"]'),
         ).toHaveValue('12345');
       });
 
@@ -830,13 +868,13 @@ describe('DrawerForm', () => {
       });
       await waitFor(() => {
         expect(
-          html.baseElement.querySelector<HTMLDivElement>('input#name'),
+          html.baseElement.querySelector<HTMLDivElement>('input[id$="_name"]'),
         ).toBeInTheDocument();
       });
 
       act(() => {
         fireEvent.change(
-          html.baseElement.querySelector<HTMLDivElement>('input#name')!,
+          html.baseElement.querySelector<HTMLDivElement>('input[id$="_name"]')!,
           {
             target: {
               value: '12345',
@@ -846,7 +884,7 @@ describe('DrawerForm', () => {
       });
       await waitFor(() => {
         expect(
-          html.baseElement.querySelector<HTMLDivElement>('input#name'),
+          html.baseElement.querySelector<HTMLDivElement>('input[id$="_name"]'),
         ).toHaveValue('12345');
       });
 

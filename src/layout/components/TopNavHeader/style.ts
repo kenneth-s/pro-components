@@ -1,6 +1,5 @@
 import type { GenerateStyle, ProAliasToken } from '../../../provider';
 import { useStyle as useAntdStyle } from '../../../provider';
-import { proLayoutVar } from '../../style';
 
 export interface TopNavHeaderToken extends ProAliasToken {
   componentCls: string;
@@ -14,9 +13,11 @@ const genTopNavHeaderStyle: GenerateStyle<TopNavHeaderToken> = (token) => {
       width: '100%',
       height: '100%',
       backgroundColor: 'transparent',
+      [token.iconCls]: {
+        color: 'inherit',
+      },
       '&-main': {
         display: 'flex',
-        alignItems: 'center',
         height: '100%',
         paddingInlineStart: '16px',
         '&-left': {
@@ -29,8 +30,8 @@ const genTopNavHeaderStyle: GenerateStyle<TopNavHeaderToken> = (token) => {
         },
       },
       '&-wide': {
-        maxWidth: `var(${proLayoutVar.contentFixedMaxWidth})`,
-        marginInline: 'auto',
+        maxWidth: 1152,
+        margin: '0 auto',
       },
       '&-logo': {
         position: 'relative',
@@ -65,11 +66,14 @@ const genTopNavHeaderStyle: GenerateStyle<TopNavHeaderToken> = (token) => {
         minWidth: 0,
         display: 'flex',
         alignItems: 'center',
-        alignSelf: 'stretch',
-        overflow: 'visible',
         paddingInline: 6,
-        paddingBlock: 0,
-        lineHeight: 1,
+        paddingBlock: 6,
+        lineHeight: token.calc
+          ? `max(${token
+              .calc(token.layout?.header?.heightLayoutHeader || 56)
+              .sub(12)
+              .equal({ unit: true })}, 40px)`
+          : `${Math.max((token.layout?.header?.heightLayoutHeader || 56) - 12, 40)}px`,
       },
     },
   };

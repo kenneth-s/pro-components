@@ -102,7 +102,7 @@ describe('✔️ LightFilter', () => {
     await waitForWaitTime(200);
 
     const dom = html.baseElement.querySelector('form')!;
-    // @ts-ignore
+
     dom.getBoundingClientRect = () => {
       return {
         x: 0,
@@ -113,6 +113,7 @@ describe('✔️ LightFilter', () => {
         right: 0,
         top: 0,
         width: 200,
+        toJSON: () => ({}),
       };
     };
 
@@ -124,9 +125,12 @@ describe('✔️ LightFilter', () => {
 
     act(() => {
       _rs([
-        // @ts-ignore
         {
-          target: dom!,
+          target: dom,
+          contentRect: dom.getBoundingClientRect(),
+          borderBoxSize: [],
+          contentBoxSize: [],
+          devicePixelContentBoxSize: [],
         },
       ]);
     });

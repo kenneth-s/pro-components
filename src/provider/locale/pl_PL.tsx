@@ -11,6 +11,21 @@ const plPL: ProLocale = {
       confirm: 'Potwierdź',
       itemUnit: 'Ilość',
     },
+    compactFilter: {
+      placeholder: 'Kliknij tutaj, aby dodać warunki filtrowania',
+      add: 'Dodaj filtr',
+      expandAll: 'Pokaż wszystko',
+      noMore: 'Brak kolejnych warunków filtrowania',
+      confirm: 'Potwierdź',
+      cancel: 'Anuluj',
+      selectAll: 'Zaznacz wszystko',
+      clear: 'Wyczyść',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'Polecane',
+    },
   },
   tableForm: {
     search: 'Szukaj',
@@ -73,6 +88,10 @@ const plPL: ProLocale = {
   switch: {
     open: 'otwierać',
     close: 'zamykać',
+  },
+  captcha: {
+    getCaptcha: 'Uzyskaj kod weryfikacyjny',
+    retryAfter: 'Spróbuj ponownie za {count}s',
   },
 };
 

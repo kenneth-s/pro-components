@@ -1,5 +1,10 @@
 import { ProForm } from './ProForm';
 
+export { CompactFilter } from './CompactFilter';
+export type {
+  BaseCompactFilterProps,
+  CompactFilterProps,
+} from './CompactFilter';
 export { DrawerForm } from './DrawerForm';
 export type { DrawerFormProps } from './DrawerForm';
 export { default as LightFilter } from './LightFilter';
@@ -10,10 +15,21 @@ export { LoginFormPage } from './LoginFormPage';
 export { ModalForm } from './ModalForm';
 export type { ModalFormProps } from './ModalForm';
 export type { ProFormProps } from './ProForm';
-export { QueryFilter } from './QueryFilter';
-export type { BaseQueryFilterProps, QueryFilterProps } from './QueryFilter';
-export { StepsForm, useStepsFormContext } from './StepsForm';
-export type { StepFormProps, StepsFormProps, StepsFormRef } from './StepsForm';
+export { QueryFilter, getSpanConfig } from './QueryFilter';
+export type {
+  BaseQueryFilterProps,
+  QueryFilterProps,
+  SpanConfig,
+} from './QueryFilter';
+export { StepsForm } from './StepsForm';
+export type {
+  StepFormProps,
+  StepsFormProps,
+  StepsFormRef,
+} from './StepsForm';
+export { useStepsFormContext } from './StepsForm';
 export { ProForm };
-
-export const ProFormGroup = ProForm.Group;
+// Export the group component directly instead of reading a static property from
+// ProForm while this barrel is being evaluated. This keeps ESM/RSC bundlers
+// from observing a partially initialized ProForm export.
+export { default as ProFormGroup } from '../components/FormItem/Group';

@@ -1,5 +1,6 @@
-import type { GenerateStyle, ProAliasToken } from '../../../provider';
-import { useStyle as useAntdStyle } from '../../../provider';
+import type { GenerateStyle, ProAliasToken } from '../../../provider/useStyle';
+import { useStyle as useAntdStyle } from '../../../provider/useStyle';
+import { addUnit } from '../../../provider/useStyle/calc';
 
 interface ProCardActionsToken extends ProAliasToken {
   antCls: string;
@@ -21,7 +22,7 @@ const genActionsStyle: GenerateStyle<ProCardActionsToken> = (token) => {
       display: 'flex',
       gap: token.marginXS,
       background: token.colorBgContainer,
-      borderBlockStart: `${token.lineWidth}px ${token.lineType} ${token.colorSplit}`,
+      borderBlockStart: `${addUnit(token.lineWidth, token.calc)} ${token.lineType} ${token.colorSplit}`,
       minHeight: 42,
       [`& > *`]: {
         alignItems: 'center',
@@ -30,7 +31,7 @@ const genActionsStyle: GenerateStyle<ProCardActionsToken> = (token) => {
         display: 'flex',
         cursor: 'pointer',
         color: token.colorTextSecondary,
-        transition: `color ${token.motionDurationMid}`,
+        transition: 'color 0.3s',
         '&:hover': {
           color: token.colorPrimaryHover,
         },
@@ -44,7 +45,7 @@ const genActionsStyle: GenerateStyle<ProCardActionsToken> = (token) => {
         textAlign: 'center',
         a: {
           color: token.colorTextSecondary,
-          transition: `color ${token.motionDurationMid}`,
+          transition: 'color 0.3s',
           '&:hover': {
             color: token.colorPrimaryHover,
           },
@@ -53,37 +54,37 @@ const genActionsStyle: GenerateStyle<ProCardActionsToken> = (token) => {
         div: {
           position: 'relative',
           display: 'block',
-          minWidth: token.controlHeight,
+          minWidth: 32,
           fontSize: token.fontSize,
           lineHeight: token.lineHeight,
           cursor: 'pointer',
-          transition: `color ${token.motionDurationMid}`,
 
           '&:hover': {
             color: token.colorPrimaryHover,
+            transition: 'color 0.3s',
           },
 
           [`a:not(${antCls}-btn),
-            > .anticon`]: {
+            > ${token.iconCls}`]: {
             display: 'inline-block',
             width: '100%',
             color: token.colorTextSecondary,
             lineHeight: '22px',
-            transition: `color ${token.motionDurationMid}`,
+            transition: 'color 0.3s',
 
             '&:hover': {
               color: token.colorPrimaryHover,
             },
           },
 
-          '.anticon': {
+          [token.iconCls]: {
             fontSize: token.cardActionIconSize,
             lineHeight: '22px',
           },
         },
 
         '&:not(:last-child)': {
-          borderInlineEnd: `${token.lineWidth}px ${token.lineType} ${token.colorSplit}`,
+          borderInlineEnd: `${addUnit(token.lineWidth, token.calc)} ${token.lineType} ${token.colorSplit}`,
         },
       },
     },
@@ -95,7 +96,7 @@ export default function useStyle(prefixCls?: string) {
     const proCardActionsToken: ProCardActionsToken = {
       ...token,
       componentCls: `.${prefixCls}`,
-      cardActionIconSize: token.fontSizeLG,
+      cardActionIconSize: 16,
     };
 
     return [genActionsStyle(proCardActionsToken)];

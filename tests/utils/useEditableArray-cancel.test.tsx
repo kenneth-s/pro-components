@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { Form } from 'antd';
+import { App, Form } from 'antd';
 import React, { useState } from 'react';
 import {
   afterAll,
@@ -22,6 +22,11 @@ import {
   type NewLineConfig,
   type RecordKey,
 } from '../../src/utils/useEditableArray';
+
+const testWindow = window as typeof window & {
+  __editableUtils: ReturnType<typeof useEditableArray<TestRecordType>>;
+  __setEditableDataSource: (data: TestRecordType[]) => void;
+};
 
 type TestRecordType = {
   id: number;
@@ -46,25 +51,25 @@ describe('useEditableArray - Cancel Operation', () => {
   /**
    * 测试组件：用于测试取消操作
    */
-  const TestComponent: React.FC<{
+  const InnerComponent: React.FC<{
     onCancel?: (
       key: RecordKey,
       record: TestRecordType & { index?: number },
       originRow: TestRecordType & { index?: number },
       newLineConfig?: NewLineConfig<TestRecordType>,
-    ) => Promise<any | void>;
+    ) => Promise<unknown>;
     onDelete?: (
       key: RecordKey,
       row: TestRecordType & { index?: number },
-    ) => Promise<any | void>;
+    ) => Promise<unknown>;
     onSave?: (
       key: RecordKey,
       record: TestRecordType & { index?: number },
       originRow: TestRecordType & { index?: number },
       newLineConfig?: NewLineConfig<TestRecordType>,
-    ) => Promise<any | void>;
+    ) => Promise<unknown>;
     onValuesChange?: (
-      record: TestRecordType,
+      record: TestRecordType | undefined,
       dataSource: TestRecordType[],
     ) => void;
     tableName?: string;
@@ -87,7 +92,8 @@ describe('useEditableArray - Cancel Operation', () => {
     });
 
     // 暴露到 window 上以便测试访问
-    (window as any).__editableUtils = editableUtils;
+    testWindow.__editableUtils = editableUtils;
+    testWindow.__setEditableDataSource = setDataSource;
 
     return (
       <Form>
@@ -124,6 +130,14 @@ describe('useEditableArray - Cancel Operation', () => {
       </Form>
     );
   };
+
+  const TestComponent: React.FC<React.ComponentProps<typeof InnerComponent>> = (
+    props,
+  ) => (
+    <App>
+      <InnerComponent {...props} />
+    </App>
+  );
 
   it('📝 取消编辑时应该正确调用 onCancel 回调', async () => {
     const onCancel = vi.fn(
@@ -311,12 +325,12 @@ describe('useEditableArray - Cancel Operation', () => {
     const onCancel1 = vi.fn(async () => Promise.resolve());
     const onCancel2 = vi.fn(async () => Promise.resolve());
 
-    const TestComponentMultiple: React.FC<{
+    const InnerMultiple: React.FC<{
       onCancel?: (
         key: RecordKey,
         record: TestRecordType & { index?: number },
         originRow: TestRecordType & { index?: number },
-      ) => Promise<any | void>;
+      ) => Promise<unknown>;
       tableName?: string;
     }> = ({ onCancel, tableName }) => {
       const [dataSource, setDataSource] = useState<TestRecordType[]>([
@@ -366,6 +380,14 @@ describe('useEditableArray - Cancel Operation', () => {
         </Form>
       );
     };
+
+    const TestComponentMultiple: React.FC<
+      React.ComponentProps<typeof InnerMultiple>
+    > = (props) => (
+      <App>
+        <InnerMultiple {...props} />
+      </App>
+    );
 
     const wrapper = render(
       <TestComponentMultiple
@@ -542,7 +564,7 @@ describe('useEditableArray - Cancel Operation', () => {
     );
 
     // 添加新行
-    const editableUtils = (window as any).__editableUtils;
+    const editableUtils = testWindow.__editableUtils;
     if (editableUtils) {
       act(() => {
         editableUtils.addEditRecord(
@@ -577,10 +599,43 @@ describe('useEditableArray - Cancel Operation', () => {
     }
   });
 
+  it('📝 clears a cached new row when the parent clears dataSource', async () => {
+    render(<TestComponent />);
+
+    let editableUtils = testWindow.__editableUtils;
+    act(() => {
+      expect(
+        editableUtils.addEditRecord(
+          { id: 3, name: 'test3' },
+          { recordKey: 3, newRecordType: 'cache' },
+        ),
+      ).toBe(true);
+    });
+
+    act(() => {
+      testWindow.__setEditableDataSource([]);
+    });
+
+    await waitFor(() => {
+      editableUtils = testWindow.__editableUtils;
+      expect(editableUtils.editableKeys).toEqual([]);
+      expect(editableUtils.newLineRecord).toBeUndefined();
+    });
+
+    act(() => {
+      expect(
+        editableUtils.addEditRecord(
+          { id: 4, name: 'test4' },
+          { recordKey: 4, newRecordType: 'cache' },
+        ),
+      ).toBe(true);
+    });
+  });
+
   it('📝 取消编辑时 preEditRowRef 应该被正确清理', async () => {
     const onCancel = vi.fn(async () => Promise.resolve());
 
-    const TestComponentWithRef: React.FC = () => {
+    const InnerWithRef: React.FC = () => {
       const [dataSource, setDataSource] = useState<TestRecordType[]>([
         { id: 1, name: 'test1', value: 'value1' },
       ]);
@@ -595,7 +650,7 @@ describe('useEditableArray - Cancel Operation', () => {
       });
 
       // 通过 actionRender 访问 preEditRowRef
-      const actionConfig = editableUtils.actionRender({
+      editableUtils.actionRender({
         id: 1,
         name: 'test1',
         index: 0,
@@ -622,6 +677,12 @@ describe('useEditableArray - Cancel Operation', () => {
       );
     };
 
+    const TestComponentWithRef: React.FC = () => (
+      <App>
+        <InnerWithRef />
+      </App>
+    );
+
     const wrapper = render(<TestComponentWithRef />);
 
     act(() => {
@@ -644,11 +705,11 @@ describe('useEditableArray - Cancel Operation', () => {
     });
   });
 
-  it('🐛 多行编辑依次点击取消时不应误删后续行', async () => {
+  it('🐛 #9092 多行编辑依次点击取消时不应误删后续行', async () => {
     const onDelete = vi.fn(async () => Promise.resolve());
     const onCancel = vi.fn(async () => Promise.resolve());
 
-    const MultiEditActionComponent: React.FC = () => {
+    const InnerMultiEdit: React.FC = () => {
       const [dataSource, setDataSource] = useState<TestRecordType[]>([
         { id: 1, name: 'test1', value: 'value1' },
         { id: 2, name: 'test2', value: 'value2' },
@@ -685,7 +746,7 @@ describe('useEditableArray - Cancel Operation', () => {
 
           <button
             data-testid="start-edit-1"
-            onClick={() => editableUtils.startEditable(1, dataSource[0])}
+            onClick={() => editableUtils.startEditable(1)}
           >
             Start Edit 1
           </button>
@@ -701,6 +762,12 @@ describe('useEditableArray - Cancel Operation', () => {
         </Form>
       );
     };
+
+    const MultiEditActionComponent: React.FC = () => (
+      <App>
+        <InnerMultiEdit />
+      </App>
+    );
 
     const wrapper = render(<MultiEditActionComponent />);
 
@@ -742,6 +809,10 @@ describe('useEditableArray - Cancel Operation', () => {
     await waitFor(() => {
       expect(wrapper.getByTestId('editable-keys').textContent).toBe('2');
       expect(onDelete).not.toHaveBeenCalled();
+      // #8951: startEditable 未显式传入 record 时，取消也不应把已有行当成新行删除。
+      expect(wrapper.getByTestId('data-source').textContent).toBe(
+        '1:test1,2:test2',
+      );
     });
 
     act(() => {
@@ -755,6 +826,85 @@ describe('useEditableArray - Cancel Operation', () => {
       expect(wrapper.getByTestId('data-source').textContent).toBe(
         '1:test1,2:test2',
       );
+    });
+  });
+
+  it('🐛 #9051 删除行时应清理 name 模式下的表单残值', async () => {
+    let formInstance: ReturnType<typeof Form.useForm>[0] | undefined;
+
+    const InnerDeleteRow: React.FC = () => {
+      const [form] = Form.useForm();
+      const [dataSource, setDataSource] = useState<TestRecordType[]>([
+        { id: 1, name: 'deleted-row', value: 'old-value' },
+      ]);
+      formInstance = form;
+
+      const editableUtils = useEditableArray<TestRecordType>({
+        dataSource,
+        setDataSource,
+        getRowKey: (record) => record.id,
+        childrenColumnName: undefined,
+        tableName: 'testTable',
+        form,
+      });
+      const actions = dataSource[0]
+        ? editableUtils.actionRender({ ...dataSource[0], index: 0 })
+        : [];
+
+      return (
+        <Form
+          form={form}
+          initialValues={{
+            testTable: {
+              1: { id: 1, name: 'deleted-row', value: 'old-value' },
+            },
+          }}
+        >
+          <button
+            data-testid="start-edit"
+            onClick={() => editableUtils.startEditable(1)}
+          >
+            Start Edit
+          </button>
+          <span data-testid="delete-action">{actions?.[1]}</span>
+          <div data-testid="data-source">{dataSource.length}</div>
+        </Form>
+      );
+    };
+
+    const DeleteRowComponent: React.FC = () => (
+      <App>
+        <InnerDeleteRow />
+      </App>
+    );
+
+    const wrapper = render(<DeleteRowComponent />);
+
+    act(() => {
+      fireEvent.click(wrapper.getByTestId('start-edit'));
+      vi.runAllTimers();
+    });
+
+    act(() => {
+      fireEvent.click(
+        within(wrapper.getByTestId('delete-action')).getByText('删除'),
+      );
+      vi.runAllTimers();
+    });
+
+    const confirm = wrapper.baseElement.querySelector<HTMLElement>(
+      '.ant-popconfirm .ant-btn-primary',
+    );
+    expect(confirm).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(confirm!);
+      await vi.runOnlyPendingTimersAsync();
+    });
+
+    await waitFor(() => {
+      expect(wrapper.getByTestId('data-source').textContent).toBe('0');
+      expect(formInstance?.getFieldValue(['testTable', '1'])).toBeUndefined();
     });
   });
 });

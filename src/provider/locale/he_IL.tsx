@@ -11,6 +11,21 @@ const heIL: ProLocale = {
       confirm: 'אישור',
       itemUnit: 'פריטים',
     },
+    compactFilter: {
+      placeholder: 'לחץ כאן כדי להוסיף תנאי סינון',
+      add: 'הוסף מסנן',
+      expandAll: 'הצג הכל',
+      noMore: 'אין תנאי סינון נוספים',
+      confirm: 'אישור',
+      cancel: 'ביטול',
+      selectAll: 'בחר הכל',
+      clear: 'נקה',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'מומלץ',
+    },
   },
   tableForm: {
     search: 'חיפוש',
@@ -73,6 +88,10 @@ const heIL: ProLocale = {
   switch: {
     open: 'פתח',
     close: 'סגור',
+  },
+  captcha: {
+    getCaptcha: 'קבל קוד אימות',
+    retryAfter: 'נסה שוב בעוד {count} שניות',
   },
 };
 

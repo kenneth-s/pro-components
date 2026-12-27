@@ -1,19 +1,20 @@
 import { Keyframes } from '@ant-design/cssinjs';
 import type { GenerateStyle, ProAliasToken } from '../../provider';
 import { setAlpha, useStyle as useAntdStyle } from '../../provider';
+import { addUnit } from '../../provider/useStyle/calc';
 
 export interface ProListToken extends ProAliasToken {
   componentCls: string;
 }
 
-const genTechUiListActiveKeyframes = (token: ProListToken) =>
-  new Keyframes('techUiListActive', {
+const genListActiveKeyframes = (token: ProListToken) =>
+  new Keyframes('proListActive', {
     '0%': { backgroundColor: 'unset' },
     '30%': {
       background: token.colorWarningBg ?? setAlpha(token.colorWarning, 0.15),
     },
     '100%': { backgroundColor: 'unset' },
-  }) as any;
+  });
 
 const genProListResponsiveStyle: GenerateStyle<ProListToken> = (token) => {
   const { screenMD, screenSM, contentWidth } = token as ProListToken & {
@@ -65,7 +66,7 @@ const genProListResponsiveStyle: GenerateStyle<ProListToken> = (token) => {
 };
 
 const genProListStyle: GenerateStyle<ProListToken> = (token) => {
-  const techUiListActive = genTechUiListActiveKeyframes(token);
+  const listActive = genListActiveKeyframes(token);
   return {
     [token.componentCls]: {
       boxSizing: 'border-box',
@@ -119,11 +120,11 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
         backgroundColor: token.colorFillQuaternary,
         borderRadius: token.borderRadius,
         [`${token.componentCls}-toolbar`]: {
-          borderBlockEnd: `${token.lineWidth}px ${token.lineType} ${token.colorSplit}`,
+          borderBlockEnd: `${addUnit(token.lineWidth, token.calc)} ${token.lineType} ${token.colorSplit}`,
         },
       },
       '&-outlined': {
-        border: `${token.lineWidth}px ${token.lineType} ${token.colorSplit}`,
+        border: `${addUnit(token.lineWidth, token.calc)} ${token.lineType} ${token.colorSplit}`,
         borderRadius: token.borderRadius,
       },
       '&-borderless': {
@@ -149,6 +150,7 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
         minWidth: 0,
         color: token.colorText,
         fontSize: token.fontSize,
+        fontWeight: token.fontWeightStrong,
         lineHeight: token.lineHeight,
       },
       [`${token.proComponentsCls}-list-item-meta-description`]: {
@@ -158,7 +160,7 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
       },
       '&-split': {
         [`${token.componentCls}-row`]: {
-          borderBlockEnd: `${token.lineWidth}px ${token.lineType} ${token.colorSplit}`,
+          borderBlockEnd: `${addUnit(token.lineWidth, token.calc)} ${token.lineType} ${token.colorSplit}`,
           '&:last-child': {
             borderBlockEnd: 'none',
           },
@@ -381,7 +383,7 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
           marginInline: 0,
           paddingBlock: 0,
           paddingInline: 0,
-          '&:hover': {
+          '&:hover, &:focus-within': {
             backgroundColor: 'transparent',
           },
 
@@ -390,6 +392,11 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
             marginBlock: 0,
             marginInline: 0,
             lineHeight: token.lineHeightLG,
+          },
+          // 卡片模式的 avatar/title 裸排在 checkcard-title（flex 无 gap）内，
+          // 补 token 间距，与列表模式 -item-meta 的头像-标题 gap 保持一致
+          [`${token.proComponentsCls}-checkcard-title`]: {
+            gap: token.marginXS,
           },
         },
         [`&${token.componentCls}-row-editable`]: {
@@ -420,7 +427,7 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
           },
         },
         [`&${token.componentCls}-row-type-new`]: {
-          animationName: techUiListActive,
+          animationName: listActive,
           animationDuration: '3s',
         },
         [`&${token.componentCls}-row-type-inline`]: {
@@ -433,18 +440,22 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
             "url('https://gw.alipayobjects.com/zos/antfincdn/DehQfMbOJb/icon.svg')",
           backgroundRepeat: 'no-repeat',
           backgroundPosition: '0 0',
-          backgroundSize: `${token.fontSizeSM}px ${token.fontSizeSM}px`,
+          backgroundSize: `${addUnit(token.fontSizeSM, token.calc)} ${addUnit(token.fontSizeSM, token.calc)}`,
         },
         '&-show-action-hover': {
           [`${token.proComponentsCls}-list-item-action,
             ${token.proComponentsCls}-card-extra,
-            ${token.proComponentsCls}-card-actions`]: {
+            ${token.proComponentsCls}-card-actions,
+            ${token.proComponentsCls}-checkcard-extra,
+            ${token.proComponentsCls}-checkcard-actions`]: {
             display: 'none',
           },
           '&:hover': {
             [`${token.proComponentsCls}-list-item-action,
               ${token.proComponentsCls}-card-extra,
-              ${token.proComponentsCls}-card-actions`]: {
+              ${token.proComponentsCls}-card-actions,
+              ${token.proComponentsCls}-checkcard-extra,
+              ${token.proComponentsCls}-checkcard-actions`]: {
               display: 'flex',
               alignItems: 'center',
               gap: token.marginSM,
@@ -486,12 +497,12 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
           cursor: 'pointer',
           height: token.controlHeightSM,
           color: token.colorTextSecondary,
-          '> .anticon > svg': {
+          [`> ${token.iconCls} > svg`]: {
             transition: '0.3s',
           },
         },
         '&-expanded': {
-          '> .anticon > svg': {
+          [`> ${token.iconCls} > svg`]: {
             transform: 'rotate(90deg)',
           },
         },
@@ -500,7 +511,7 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
           marginInlineEnd: 0,
           wordBreak: 'break-word',
           cursor: 'pointer',
-          transition: `color ${token.motionDurationMid}`,
+          fontWeight: token.fontWeightStrong,
           '&-editable': {
             paddingBlock: token.paddingSM,
           },

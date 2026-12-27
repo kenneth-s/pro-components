@@ -13,7 +13,7 @@ export type SearchConfig = {
 
 type ActionButtonProps = ButtonProps & { preventDefault?: boolean };
 
-export type SubmitterProps<T = Record<string, any>> = {
+export type SubmitterProps<T = Record<string, unknown>> = {
   /** @name 提交方法 */
   onSubmit?: (value?: T) => void;
   /** @name 重置方法 */

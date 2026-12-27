@@ -2,13 +2,15 @@ import React, { useCallback, useMemo } from 'react';
 import { useLatest } from '../../../../utils';
 import { StepsForm as ProStepsForm } from '../../../layouts/StepsForm';
 import type { ProFormGridConfig } from '../../../typing';
-import BetaSchemaForm from '../index';
 import type { FormSchema, ProFormPropsType } from '../typing';
 
 type StepsFormProps<T, ValueType> = ProFormPropsType<T, ValueType> &
   Pick<FormSchema, 'steps'> & {
     layoutType: 'StepsForm';
     forceUpdate: React.Dispatch<React.SetStateAction<[]>>;
+    SchemaForm: React.ComponentType<
+      Extract<FormSchema<T, ValueType>, { layoutType: 'StepForm' }>
+    >;
   } & Pick<ProFormGridConfig, 'grid'>;
 
 const StepsForm = <T, ValueType>({
@@ -16,6 +18,7 @@ const StepsForm = <T, ValueType>({
   columns,
   forceUpdate,
   grid,
+  SchemaForm,
   ...props
 }: StepsFormProps<T, ValueType>) => {
   const propsRef = useLatest(props);
@@ -33,9 +36,12 @@ const StepsForm = <T, ValueType>({
 
   const StepDoms = useMemo(() => {
     return steps?.map((step, index) => (
-      <BetaSchemaForm<T, ValueType>
+      <SchemaForm
         grid={grid}
-        {...(step as FormSchema<T, ValueType>)}
+        {...(step as Extract<
+          FormSchema<T, ValueType>,
+          { layoutType: 'StepForm' }
+        >)}
         key={index}
         layoutType="StepForm"
         columns={columns[index]}

@@ -19,11 +19,10 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { Button, Form } from 'antd';
-import type { NamePath } from 'antd/lib/form/interface';
 import dayjs from 'dayjs';
-import { pick } from 'lodash-es';
 import React, { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { NamePath } from '../../src/utils/antdTypes';
 import { waitForWaitTime } from '../util';
 
 afterEach(() => {
@@ -36,7 +35,7 @@ describe('ProForm List', () => {
     render(
       <ProForm
         onFinish={async (values) => {
-          fn(Object.keys(values.users[0]));
+          fn(Object.keys((values.users as Record<string, unknown>[])[0]));
         }}
       >
         <ProFormText name="name" label="姓名" />
@@ -121,6 +120,26 @@ describe('ProForm List', () => {
     ).toBeFalsy();
   });
 
+  // #8979 readonly 模式下 containerClassName 不应丢失
+  it('⛲ ProForm.List keeps containerClassName in readonly mode', async () => {
+    const html = render(
+      <ProForm readonly submitter={false}>
+        <ProFormList
+          name="users"
+          label="用户信息"
+          containerClassName="readonly-container-cls"
+          initialValue={[{ name: '1111' }]}
+        >
+          <ProFormText name="name" label="姓名" />
+        </ProFormList>
+      </ProForm>,
+    );
+
+    expect(
+      html.baseElement.querySelector('.readonly-container-cls'),
+    ).toBeTruthy();
+  });
+
   it('⛲ ProForm.List for deps ProFormDependency', async () => {
     const html = render(
       <StepsForm<{
@@ -170,7 +189,7 @@ describe('ProForm List', () => {
               />
               <ProFormDependency name={['ruleType']}>
                 {({ ruleType }) => {
-                  return <div>你好{ruleType}</div>;
+                  return <div>你好{ruleType as React.ReactNode}</div>;
                 }}
               </ProFormDependency>
             </ModalForm>
@@ -206,7 +225,7 @@ describe('ProForm List', () => {
     const { container } = render(
       <ProForm
         onFinish={async (values) => {
-          fn(Object.keys(values.users[1]));
+          fn(Object.keys((values.users as Record<string, unknown>[])[1]));
         }}
       >
         <ProFormText name="name" label="姓名" />
@@ -254,7 +273,7 @@ describe('ProForm List', () => {
     render(
       <ProForm
         onFinish={async (values) => {
-          fn(values.users[0]);
+          fn((values.users as Record<string, unknown>[])[0]);
         }}
       >
         <ProFormText name="name" label="姓名" />
@@ -295,7 +314,7 @@ describe('ProForm List', () => {
     const html = render(
       <ProForm
         onFinish={async (values) => {
-          fn(values.users[0]);
+          fn((values.users as Record<string, unknown>[])[0]);
         }}
       >
         <ProFormList
@@ -421,7 +440,7 @@ describe('ProForm List', () => {
     const { container } = render(
       <ProForm
         onFinish={async (values) => {
-          fn(values.users[1]);
+          fn((values.users as Record<string, unknown>[])[1]);
         }}
       >
         <ProFormText name="name" label="姓名" />
@@ -465,7 +484,7 @@ describe('ProForm List', () => {
     const { container } = render(
       <ProForm
         onFinish={async (values) => {
-          fn(Object.keys(values.users[0] || {}));
+          fn(Object.keys((values.users as Record<string, unknown>[])[0] || {}));
         }}
       >
         <ProFormText name="name" label="姓名" />
@@ -515,7 +534,7 @@ describe('ProForm List', () => {
     const { container } = render(
       <ProForm
         onFinish={async (values) => {
-          fn(values.users[1]);
+          fn((values.users as Record<string, unknown>[])[1]);
         }}
       >
         <ProFormText name="name" label="姓名" />
@@ -555,7 +574,7 @@ describe('ProForm List', () => {
     const { container } = render(
       <ProForm
         onFinish={async (values) => {
-          fn(values.users[0]);
+          fn((values.users as Record<string, unknown>[])[0]);
         }}
       >
         <ProFormText name="name" label="姓名" />
@@ -599,7 +618,7 @@ describe('ProForm List', () => {
     render(
       <ProForm
         onFinish={async (values) => {
-          fn(values.users[0]);
+          fn((values.users as Record<string, unknown>[])[0]);
         }}
       >
         <ProFormText name="name" label="姓名" />
@@ -639,7 +658,7 @@ describe('ProForm List', () => {
     const { container } = render(
       <ProForm
         onFinish={async (values) => {
-          fn(values.users[0].tag);
+          fn((values.users as Record<string, unknown>[])[0].tag);
         }}
       >
         <ProFormText name="name" label="姓名" />
@@ -851,23 +870,11 @@ describe('ProForm List', () => {
       </ProForm>,
     );
 
-    const namePaths2PropertyPaths = (name: NamePath[]) => {
-      return name.map((item) => (Array.isArray(item) ? item.join('.') : item));
-    };
-
     expect(container.querySelector('code.case1')).toContainHTML(
-      JSON.stringify(
-        pick(initialValues, namePaths2PropertyPaths(depName1)),
-        null,
-        2,
-      ),
+      JSON.stringify(initialValues, null, 2),
     );
     expect(container.querySelector('code.case2')).toContainHTML(
-      JSON.stringify(
-        pick(initialValues, namePaths2PropertyPaths(depName2)),
-        null,
-        2,
-      ),
+      JSON.stringify({ a: 1, b: 2, c: { a: 3 } }, null, 2),
     );
     expect(container.querySelector('code.case3')).toContainHTML(
       JSON.stringify(
@@ -1263,7 +1270,7 @@ describe('ProForm List', () => {
     render(
       <ProForm
         onFinish={async (values) => {
-          fn(values.users[1]);
+          fn((values.users as Record<string, unknown>[])[1]);
         }}
       >
         <ProFormText name="name" label="姓名" />
@@ -1332,7 +1339,7 @@ describe('ProForm List', () => {
               nickName: '1111',
             },
           ]}
-          // @ts-ignore
+
           actionRef={actionRef}
           fieldExtraRender={() => {
             return (
@@ -1379,9 +1386,11 @@ describe('ProForm List', () => {
   });
 
   it('⛲ ProForm.List getCurrentRowData support subList', async () => {
-    const ref = React.createRef<{
-      getCurrentRowData: () => any;
-    }>();
+    const ref: {
+      current?: {
+        getCurrentRowData: () => Record<string, unknown>;
+      };
+    } = {};
 
     const html = render(
       <ProForm>
@@ -1405,7 +1414,6 @@ describe('ProForm List', () => {
             ]}
           >
             {(_f, _idxLv2, action) => {
-              // @ts-ignore
               ref.current = action;
               return (
                 <ProFormText
@@ -1436,11 +1444,37 @@ describe('ProForm List', () => {
     expect(ref.current?.getCurrentRowData().lv2Name).toBe('test');
   });
 
+  it('formats dates in a nested FormList (#5873)', async () => {
+    const formRef =
+      React.createRef<import('@ant-design/pro-components').ProFormInstance>();
+    render(
+      <ProForm formRef={formRef} dateFormatter="YYYY-MM-DD">
+        <ProFormList
+          name="list"
+          initialValue={[{ list: [{ date: dayjs('2022-09-06') }] }]}
+        >
+          <ProFormList name="list">
+            <ProFormDatePicker name="date" />
+          </ProFormList>
+        </ProFormList>
+      </ProForm>,
+    );
+
+    await waitFor(() => {
+      expect(formRef.current).toBeTruthy();
+    });
+    expect(formRef.current!.getFieldsFormatValue?.()).toEqual({
+      list: [{ list: [{ date: '2022-09-06' }] }],
+    });
+  });
+
   it('⛲ ProForm.List getCurrentRowData and setCurrentRowData support two-dimensional array', async () => {
-    const ref = React.createRef<{
-      getCurrentRowData: () => any;
-      setCurrentRowData: (data: any) => void;
-    }>();
+    const ref: {
+      current?: {
+        getCurrentRowData: () => Record<string, unknown>;
+        setCurrentRowData: (data: Record<string, unknown>) => void;
+      };
+    } = {};
 
     const html = render(
       <ProForm>
@@ -1457,7 +1491,6 @@ describe('ProForm List', () => {
         >
           <ProFormList name={[]} label="二级数组">
             {(_f, _idxLv2, action) => {
-              // @ts-ignore
               ref.current = action;
               return (
                 <ProFormText

@@ -9,9 +9,9 @@ import { useOverlayForm } from '../_shared/useOverlayForm';
 const { noteOnce } = warning;
 
 export type ModalFormProps<
-  T = Record<string, any>,
-  U = Record<string, any>,
-> = Omit<FormProps<T>, 'onFinish' | 'title'> &
+  T = Record<string, unknown>,
+  U = Record<string, unknown>,
+> = Omit<FormProps<T>, 'onFinish' | 'onReset' | 'title'> &
   CommonFormProps<T, U> & {
     /**
      * 接收任意值，返回 真值 会关掉这个抽屉
@@ -24,7 +24,7 @@ export type ModalFormProps<
      * @example 结束后不关闭抽屉
      * onFinish: async ()=> {await save(); return false}
      */
-    onFinish?: (formData: T) => Promise<any>;
+    onFinish?: (formData: T) => Promise<boolean | void>;
 
     /** @name 提交数据时，禁用取消按钮的超时时间（毫秒）。 */
     submitTimeout?: number;
@@ -48,7 +48,7 @@ export type ModalFormProps<
     width?: ModalProps['width'];
   };
 
-function ModalForm<T = Record<string, any>, U = Record<string, any>>({
+function ModalForm<T = Record<string, unknown>, U = Record<string, unknown>>({
   children,
   trigger,
   onOpenChange,
@@ -61,24 +61,25 @@ function ModalForm<T = Record<string, any>, U = Record<string, any>>({
   ...rest
 }: ModalFormProps<T, U>) {
   noteOnce(
-    !(rest as any).footer || !modalProps?.footer,
+    !(rest as { footer?: React.ReactNode }).footer || !modalProps?.footer,
     'ModalForm 是一个 ProForm 的特殊布局，如果想自定义按钮，请使用 submit.render 自定义。',
   );
 
   const context = useContext(ConfigProvider.ConfigContext);
-  const formRef = useRef<ProFormInstance>();
+  const formRef = useRef<ProFormInstance<T>>();
 
   const {
     open,
     setOpen,
     loading,
     footerDomRef,
-    footerRef,
     triggerDom,
     submitterConfig,
     contentRender,
     onFinishHandle,
     resetFields,
+    mergedFormRef,
+    onFormMount,
   } = useOverlayForm<T>({
     propsOpen,
     onOpenChange,
@@ -106,6 +107,13 @@ function ModalForm<T = Record<string, any>, U = Record<string, any>>({
         title={title}
         width={width || 800}
         {...modalProps}
+        modalRender={(modalNode) => (
+          <div onClick={(event) => event.stopPropagation()}>
+            {modalProps?.modalRender
+              ? modalProps.modalRender(modalNode)
+              : modalNode}
+          </div>
+        )}
         open={open}
         onCancel={(e) => {
           // 提交时 loading，阻止关闭
@@ -136,15 +144,13 @@ function ModalForm<T = Record<string, any>, U = Record<string, any>>({
           formComponentType="ModalForm"
           layout="vertical"
           {...rest}
-          formRef={formRef}
+          formRef={mergedFormRef}
           onInit={(_, form) => {
-            if (rest.formRef) {
-              (
-                rest.formRef as React.MutableRefObject<ProFormInstance<T>>
-              ).current = form;
-            }
             rest?.onInit?.(_, form);
             formRef.current = form;
+            // #8920 通知 useOverlayForm form 已挂载，flush 缓冲的 onOpenChange
+            // 同时记录本次挂载绑定的实例，供关闭时重置（#9789）
+            onFormMount(form);
           }}
           submitter={submitterConfig}
           onFinish={async (values) => {

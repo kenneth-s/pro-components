@@ -7,8 +7,9 @@ import type {
   SearchConvertKeyFn,
   SearchTransformKeyFn,
 } from '../../../utils';
-import type { CommonFormProps } from '../../BaseForm';
+import type { CommonFormProps } from '../../BaseForm/BaseForm';
 import type {
+  CompactFilterProps,
   DrawerFormProps,
   LightFilterProps,
   ModalFormProps,
@@ -33,6 +34,9 @@ export type ExtraProColumnType = {
    */
   width?: string | number;
 
+  /** 表单控件宽度。与表格共用 columns 时，可用它覆盖 width */
+  formWidth?: number | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+
   name?: NamePath | NamePath[];
   defaultKeyWords?: string;
 } & Pick<ProFormGridConfig, 'rowProps' | 'colProps'>;
@@ -47,8 +51,9 @@ export type ProFormPropsType<T, ValueType = 'text'> =
       | ({ layoutType: 'ModalForm' } & ModalFormProps<T>)
       | ({ layoutType: 'QueryFilter' } & QueryFilterProps<T>)
       | ({ layoutType: 'LightFilter' } & LightFilterProps<T>)
+      | ({ layoutType: 'CompactFilter' } & CompactFilterProps<T>)
       | ({ layoutType: 'StepForm' } & StepFormProps<T>)
-      | { layoutType: 'Embed' }
+      | ({ layoutType: 'Embed' } & Omit<ProFormProps<T>, 'children'>)
     ) & {
       columns: ProFormColumnsType<T, ValueType>[];
     })
@@ -58,16 +63,16 @@ export type ProFormPropsType<T, ValueType = 'text'> =
     } & StepsFormProps<T>);
 
 /** ProForm 的特色 layout */
-export type ProFormLayoutType = ProFormPropsType<any>['layoutType'];
+export type ProFormLayoutType = ProFormPropsType<unknown>['layoutType'];
 
 export type FormFieldType =
-  | 'group'
-  | 'formList'
-  | 'formSet'
-  | 'divider'
-  | 'dependency';
+  'group' | 'formList' | 'formSet' | 'divider' | 'dependency';
 
-export type ProFormColumnsType<T = any, ValueType = 'text'> = ProSchema<
+export type ProFormColumnsType<
+  T = Record<string, unknown>,
+  ValueType = 'text',
+  FieldValue = unknown,
+> = ProSchema<
   T,
   ExtraProColumnType & {
     index?: number;
@@ -80,8 +85,10 @@ export type ProFormColumnsType<T = any, ValueType = 'text'> = ProSchema<
     colSize?: number;
     /** 是否只读模式 */
     readonly?: boolean;
+    /** 是否隐藏字段；QueryFilter 中隐藏字段不占用栅格位置 */
+    hidden?: boolean;
     /** 搜索表单的默认值 */
-    initialValue?: any;
+    initialValue?: unknown;
     /**
      * @name 获取时转化值，一般用于将数据格式化为组件接收的格式
      * @param value 字段的值
@@ -95,7 +102,7 @@ export type ProFormColumnsType<T = any, ValueType = 'text'> = ProSchema<
      * @example YYYY-MM-DD => date   convertValue: (value,namePath)=> Dayjs(value,"YYYY-MM-DD")
      * @example  string => object   convertValue: (value,namePath)=> { return {value,label:value} }
      */
-    convertValue?: SearchConvertKeyFn;
+    convertValue?: SearchConvertKeyFn<FieldValue>;
     /**
      * @name 提交时转化值，一般用于将值转化为提交的数据
      * @param value 字段的值
@@ -110,19 +117,22 @@ export type ProFormColumnsType<T = any, ValueType = 'text'> = ProSchema<
      * @example {name:{value,label}} => { name:string} transform: (value,namePath,allValues)=> value.value
      * @example {name:{value,label}} => { valueName,labelName  } transform: (value,namePath,allValues)=> { valueName:value.value, labelName:value.name }
      */
-    transform?: SearchTransformKeyFn;
+    transform?: SearchTransformKeyFn<FieldValue, T>;
     /** Form 的排序 */
     order?: number;
     /** 嵌套子项 */
     columns?:
       | ProFormColumnsType<T, ValueType | FormFieldType>[]
-      | ((values: any) => ProFormColumnsType<T, ValueType | FormFieldType>[]);
+      | ((values: T) => ProFormColumnsType<T, ValueType | FormFieldType>[]);
   },
   ProSchemaComponentTypes,
-  ValueType | FormFieldType
+  ValueType | FormFieldType,
+  unknown,
+  FieldValue
 >;
 
-export type FormSchema<T = Record<string, any>, ValueType = 'text'> = {
+type WithoutHtmlAction<P> = P extends object ? Omit<P, 'action'> : P;
+export type FormSchema<T = Record<string, unknown>, ValueType = 'text'> = {
   title?:
     | React.ReactNode
     | ((
@@ -132,40 +142,55 @@ export type FormSchema<T = Record<string, any>, ValueType = 'text'> = {
       ) => React.ReactNode);
   description?: React.ReactNode;
   steps?: StepFormProps[];
-  type?: any;
+  type?: ProSchemaComponentTypes;
   action?: React.MutableRefObject<ProCoreActionType | undefined>;
   /**
    * @default true
    * Fine-grained control over when to update
    */
   shouldUpdate?: boolean | ((newValues: T, oldValues?: T) => boolean);
-} & Omit<FormProps<T>, 'onFinish'> &
-  ProFormPropsType<T, ValueType> &
+} & Omit<FormProps<T>, 'onFinish' | 'onReset' | 'action'> &
+  WithoutHtmlAction<ProFormPropsType<T, ValueType>> &
+  /**
+   * 与各 layout 分支内的 CommonFormProps 重叠，用于 layoutType 未收窄时仍可写 grid/request 等
+   */
   CommonFormProps<T> & {
     open?: boolean;
   };
 
-export type ProFormRenderValueTypeItem<T, ValueType> = {
-  label: any;
-  getFieldProps?: () => any;
-  getFormItemProps?: () => any;
+export type ProFormRenderValueTypeItem<
+  T,
+  ValueType,
+  FieldProps = Record<string, unknown>,
+  ItemProps = import('antd').FormItemProps,
+> = {
+  label: React.ReactNode;
+  getFieldProps?: () => FieldProps;
+  getFormItemProps?: () => ItemProps;
 } & ProFormColumnsType<T, ValueType>;
 
 export type ProFormRenderValueTypeHelpers<T, ValueType> = {
   originItem: ProFormColumnsType<T, ValueType>;
   type: ProSchemaComponentTypes;
-  formRef: React.MutableRefObject<FormInstance<any> | undefined>;
-  genItems: (items: ProFormColumnsType<T, ValueType>[]) => React.ReactNode[];
+  formRef: React.MutableRefObject<FormInstance<T> | undefined>;
+  /**
+   * @param listContext #8561 formList 按行求值时携带的行号上下文，
+   *   函数式 title / fieldProps / formItemProps 可拿到 rowIndex
+   */
+  genItems: (
+    items: ProFormColumnsType<T, ValueType>[],
+    listContext?: { rowIndex?: number },
+  ) => React.ReactNode[];
 } & Pick<FormSchema<T, ValueType>, 'action'>;
 
 export type ItemType<T, ValueType> = Omit<
   ProFormRenderValueTypeItem<T, ValueType>,
   'key'
 > & {
-  key?: React.Key | React.Key[];
+  key?: React.Key;
 };
 
-export type ProSchemaRenderValueTypeFunction<T = any, ValueType = any> = (
+export type ProSchemaRenderValueTypeFunction = <T, ValueType>(
   item: ItemType<T, ValueType>,
   helpers: ProFormRenderValueTypeHelpers<T, ValueType>,
 ) => React.ReactNode;
