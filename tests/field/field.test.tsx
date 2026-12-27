@@ -7,7 +7,7 @@ import {
 } from '@ant-design/pro-components';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Button, Input } from 'antd';
+import { Button, ConfigProvider, Input } from 'antd';
 import dayjs from 'dayjs';
 import React, { act, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +33,20 @@ describe('Field', () => {
       html.baseElement.querySelector('.ant-input-number-input'),
     ).toBeTruthy();
     html.unmount();
+  });
+
+  it('🐛 #9192 date fields inherit variant from ConfigProvider', () => {
+    const html = render(
+      <ConfigProvider variant="filled">
+        <Field
+          valueType="date"
+          mode="edit"
+          fieldProps={{ value: dayjs('2026-09-26') }}
+        />
+      </ConfigProvider>,
+    );
+
+    expect(html.baseElement.querySelector('.ant-picker-filled')).toBeTruthy();
   });
 
   it('🐴 money onchange values', async () => {
@@ -1022,7 +1036,7 @@ describe('Field', () => {
     html.unmount();
   });
 
-  const valueTypes = [
+  const valueTypes: import('../../src/utils').ProFieldValueTypeInput[] = [
     'password',
     'money',
     'textarea',
@@ -1056,7 +1070,7 @@ describe('Field', () => {
           ref={domRef}
           text="1994-07-29 12:00:00"
           mode="read"
-          valueType={valueType as 'text'}
+          valueType={valueType}
           render={() => <span>qixian</span>}
         />,
       );
@@ -1070,7 +1084,7 @@ describe('Field', () => {
         <Field
           text={dayjs('2019-11-16 12:50:26').valueOf()}
           mode="edit"
-          valueType={valueType as 'text'}
+          valueType={valueType}
           formItemRender={() => <span>qixian</span>}
         />,
       );
@@ -1084,7 +1098,7 @@ describe('Field', () => {
           text="'2019-11-16 12:50:26'"
           // @ts-expect-error
           mode="error"
-          valueType={valueType as 'text'}
+          valueType={valueType}
         />,
       );
       expect(html.baseElement.textContent).toBeFalsy();
@@ -1094,7 +1108,7 @@ describe('Field', () => {
       const html = render(
         <Field
           text={null}
-          // @ts-ignore
+
           valueType={valueType}
         />,
       );
@@ -1108,7 +1122,7 @@ describe('Field', () => {
         <Field
           text={null}
           render={() => <>qixian</>}
-          // @ts-ignore
+
           valueType={valueType}
         />,
       );
@@ -1624,6 +1638,39 @@ describe('Field', () => {
     html.unmount();
   });
 
+  it('🐴 readonly text fields use a wrapping container', () => {
+    const longWord = 'a'.repeat(200);
+    const text = render(<Field text={longWord} mode="read" />);
+    const textArea = render(
+      <Field text={longWord} valueType="textarea" mode="read" />,
+    );
+
+    expect(
+      text.container.querySelector('.ant-pro-field-readonly'),
+    ).toBeTruthy();
+    expect(
+      textArea.container.querySelector('.ant-pro-field-readonly-textarea'),
+    ).toBeTruthy();
+    expect(document.head.textContent).toContain('overflow-wrap:anywhere');
+
+    text.unmount();
+    textArea.unmount();
+  });
+
+  it('🐴 textarea read mode does not pass showCount to the DOM', () => {
+    const html = render(
+      <Field
+        text="qixian"
+        valueType="textarea"
+        mode="read"
+        fieldProps={{ showCount: true }}
+      />,
+    );
+
+    expect(html.baseElement.querySelector('span[showcount]')).toBeNull();
+    html.unmount();
+  });
+
   it(`🐴 valueType formItemRender return number`, async () => {
     const html = render(
       <Field
@@ -1863,7 +1910,7 @@ describe('Field', () => {
     const html = render(
       <FieldTimePicker
         mode="read"
-        //@ts-ignore
+
         text={null}
       />,
     );
@@ -1888,7 +1935,7 @@ describe('Field', () => {
       <Field
         text={10000}
         mode="read"
-        // @ts-ignore
+        // @ts-expect-error Exercise the empty render fallback for invalid custom renderers.
         render={() => undefined}
         emptyText="-"
       />,
@@ -2089,6 +2136,59 @@ describe('Field', () => {
 
     await waitFor(() => {
       expect(onchange).toHaveBeenCalled();
+    });
+    html.unmount();
+  });
+
+  it(`🐴 light FieldSelect supports a null value after clearing`, () => {
+    expect(() =>
+      render(
+        <FieldSelect
+          light
+          mode="edit"
+          text=""
+          valueEnum={{ open: '未解决' }}
+          fieldProps={{ value: null, allowClear: true }}
+        />,
+      ),
+    ).not.toThrow();
+  });
+
+  // https://github.com/ant-design/pro-components/issues/9104
+  it(`🐴 #9104 tags mode renders all items inside the flex-wrap content container`, () => {
+    const OPTIONS = [
+      'AAAAAA',
+      'BBBBBB',
+      'CCCCCC',
+      'DDDDDD',
+      'EEEEEE',
+      'FFFFFFFF',
+      'GGGGGG',
+      'HHHHHH',
+    ];
+    const html = render(
+      <FieldSelect
+        mode="edit"
+        text={OPTIONS.join(',')}
+        fieldProps={{
+          mode: 'tags',
+          allowClear: false,
+          style: { width: 328 },
+          value: OPTIONS,
+        }}
+      />,
+    );
+
+    const content = html.baseElement.querySelector('.ant-select-content');
+    // antd 6 的多行布局容器存在（间距由 item margin 控制）
+    expect(content).toBeTruthy();
+
+    const items = [
+      ...html.baseElement.querySelectorAll('.ant-select-selection-item'),
+    ];
+    expect(items.length).toBe(OPTIONS.length);
+    items.forEach((item) => {
+      expect(item.closest('.ant-select-content')).toBe(content);
     });
     html.unmount();
   });

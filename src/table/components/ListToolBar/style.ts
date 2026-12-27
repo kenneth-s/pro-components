@@ -14,7 +14,6 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
         display: 'flex',
         justifyContent: 'space-between',
         paddingBlock: token.padding,
-        paddingInline: token.paddingXS,
         '&-mobile': { flexDirection: 'column' },
       },
       '&-title': {
@@ -31,24 +30,14 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
         justifyContent: 'flex-start',
       },
       '&-setting-item': {
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
         marginBlock: 0,
-        marginInline: token.marginXXS,
-        padding: (token.paddingXXS + token.paddingXS) / 2,
-        color: token.colorTextSecondary,
+        marginInline: 4,
+        color: token.colorIconHover,
         fontSize: token.fontSizeLG,
-        lineHeight: 1,
         cursor: 'pointer',
-        borderRadius: token.borderRadiusSM,
-        transition: `color ${token.motionDurationMid}, background-color ${token.motionDurationMid}`,
+        '> span': { display: 'block', width: '100%', height: '100%' },
         '&:hover': {
-          color: token.colorText,
-          backgroundColor: token.colorBgTextHover,
-        },
-        '&:active': {
-          backgroundColor: token.colorBgTextActive,
+          color: token.colorPrimary,
         },
       },
       '&-left': {
@@ -83,7 +72,7 @@ const genProListStyle: GenerateStyle<ProListToken> = (token) => {
         '&:not(:last-child)': { marginInlineEnd: token.margin },
         display: 'flex',
         alignItems: 'center',
-        [`div$${token.antCls}-pro-table-search`]: {
+        [`div${token.antCls}-pro-table-search`]: {
           marginBlock: 0,
           marginInline: 0,
           paddingBlock: 0,

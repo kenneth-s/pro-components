@@ -1,10 +1,10 @@
 import { get } from '@rc-component/util';
-import type { InternalNamePath, NamePath } from 'antd/lib/form/interface';
 import dayjs from 'dayjs';
 import advancedFormat from 'dayjs/plugin/advancedFormat';
 import isoWeek from 'dayjs/plugin/isoWeek';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
-import { isNil } from '../isNil';
+import { isNil } from 'es-toolkit/predicate';
+import type { InternalNamePath, NamePath } from '../antdTypes';
 import { normalizeSerializedDayjsLike } from '../parseValueToMoment';
 import type { ProFieldValueType } from '../typing';
 
@@ -48,27 +48,27 @@ export function getLightFilterRangeDisplayFormat(
 
 /**
  * 判断是不是一个 object
- * @param  {any} o
+ * @param  {unknown} o
  * @returns boolean
  */
-function isObject(o: any): boolean {
+function isObject(o: unknown): boolean {
   return Object.prototype.toString.call(o) === '[object Object]';
 }
 /**
  * 判断是否是一个的简单的 object
- * @param  {{constructor:any}} o
+ * @param  {{constructor:unknown}} o
  * @returns boolean
  */
-export function isPlainObject(o: { constructor: any }): boolean {
+export function isPlainObject(o: unknown): o is Record<string, unknown> {
   if (!isObject(o)) return false;
 
   // If has modified constructor
-  const ctor = o.constructor;
+  const ctor = (o as { constructor?: { prototype?: object } }).constructor;
   if (ctor === undefined) return true;
 
   // If has modified prototype
   const prot = ctor.prototype;
-  if (!isObject(prot)) return false;
+  if (!prot || !isObject(prot)) return false;
 
   // If constructor does not have an Object-specific method
   if (prot.hasOwnProperty('isPrototypeOf') === false) {
@@ -81,10 +81,11 @@ export function isPlainObject(o: { constructor: any }): boolean {
 
 /**
  *  一个比较hack的moment判断工具
- * @param  {any} value
+ * @param  {unknown} value
  * @returns boolean
  */
-const isMoment = (value: any): boolean => !!value?._isAMomentObject;
+const isMoment = (value: unknown): value is dayjs.Dayjs =>
+  !!(value as { _isAMomentObject?: boolean } | null)?._isAMomentObject;
 
 /**
  * 根据不同的格式转化 dayjs
@@ -93,7 +94,7 @@ const isMoment = (value: any): boolean => !!value?._isAMomentObject;
  * @param  {string} valueType
  */
 export const convertMoment = (
-  value: dayjs.Dayjs,
+  value: unknown,
   dateFormatter: DateFormatter,
   valueType: string,
 ) => {
@@ -101,7 +102,7 @@ export const convertMoment = (
     return value;
   }
 
-  let target: any = value;
+  let target: unknown = value;
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     target = dayjs(value);
   }
@@ -129,14 +130,39 @@ export const convertMoment = (
 };
 
 /**
+ * transform 配置树（嵌套对象结构，namePathSet 生成）。
+ * 用于判断某个字段是否配置了 transform。
+ */
+export type TransformMapType = Record<string, unknown>;
+
+/**
+ * 判断某个字段路径上是否配置了 transform 函数。
+ *
+ * transform 配置树的层级与表单 namePath 对齐，例如 `{ user: { name: fn } }`、
+ * `{ items: [{ code: fn }] }`。
+ *
+ * @param transformMap - transform 配置树
+ * @param namePath - 字段路径
+ * @returns 是否配置了 transform
+ */
+const hasTransformAtPath = (
+  transformMap: TransformMapType | undefined,
+  namePath: (string | number)[],
+): boolean => {
+  if (!transformMap) return false;
+  return typeof get(transformMap, namePath) === 'function';
+};
+
+/**
  * 这里主要是来转化一下数据 将 dayjs 转化为 string 将 all 默认删除
  * @param  {T} value
  * @param  {DateFormatter} dateFormatter
  * @param  {Record<string} valueTypeMap
  * @param omitNil
  * @param parentKey
+ * @param transformMap 配置了 transform 的字段，空字符串需要保留给 transform 处理（#9780）
  */
-export const conversionMomentValue = <T extends {} = any>(
+export const conversionMomentValue = <T>(
   value: T,
   dateFormatter: DateFormatter,
   valueTypeMap: Record<
@@ -145,12 +171,13 @@ export const conversionMomentValue = <T extends {} = any>(
         valueType: ProFieldValueType;
         dateFormat: string;
       }
-    | any
+    | unknown
   >,
   omitNil?: boolean,
   parentKey?: NamePath,
+  transformMap?: TransformMapType,
 ): T => {
-  const tmpValue = {} as Record<string, any> as T;
+  const tmpValue: Record<string, unknown> = {};
   if (typeof window === 'undefined') return value;
   // 如果 value 是 string | null | Blob类型 其中之一，直接返回
   // 形如 {key: [File, File]} 的表单字段当进行第二次递归时会导致其直接越过 typeof value !== 'object' 这一判断 https://github.com/ant-design/pro-components/issues/2071
@@ -162,7 +189,7 @@ export const conversionMomentValue = <T extends {} = any>(
   ) {
     return value;
   }
-  Object.keys(value as Record<string, any>).forEach((valueKey) => {
+  Object.keys(value as Record<string, unknown>).forEach((valueKey) => {
     const namePath: InternalNamePath = parentKey
       ? ([parentKey, valueKey].flat(1) as string[])
       : [valueKey];
@@ -176,12 +203,18 @@ export const conversionMomentValue = <T extends {} = any>(
       valueType = valueFormatMap.valueType;
       dateFormat = valueFormatMap.dateFormat;
     }
-    const itemValue = (value as Record<string, any>)[valueKey];
+    const itemValue = (value as Record<string, unknown>)[valueKey];
     if (isNil(itemValue) && omitNil) {
       return;
     }
-    // 如果 omitNil 为 true，也过滤掉空字符串
-    if (omitNil && itemValue === '') {
+    // #9780:omitNil 只过滤 Null / undefined,空字符串默认也会被过滤。
+    // 但配置了 transform 的字段必须保留空字符串,否则用户无法用 transform
+    // 把「清空字段」转换成 null / 业务标记值 —— 字段在到达 transform 之前就被删掉了。
+    if (
+      omitNil &&
+      itemValue === '' &&
+      !hasTransformAtPath(transformMap, namePath)
+    ) {
       return;
     }
     const currentDateFormatter = dateFormatter ?? 'string';
@@ -203,7 +236,7 @@ export const conversionMomentValue = <T extends {} = any>(
 
     const serializedDayjs = normalizeSerializedDayjsLike(itemValue);
     if (serializedDayjs) {
-      (tmpValue as any)[valueKey] = convertMoment(
+      tmpValue[valueKey] = convertMoment(
         serializedDayjs,
         finalDateFormatter,
         valueType,
@@ -221,18 +254,19 @@ export const conversionMomentValue = <T extends {} = any>(
       // 不是 moment
       !isMoment(itemValue)
     ) {
-      (tmpValue as any)[valueKey] = conversionMomentValue(
+      tmpValue[valueKey] = conversionMomentValue(
         itemValue,
         dateFormatter,
         valueTypeMap,
         omitNil,
         namePath,
+        transformMap,
       );
       return;
     }
     // 处理 FormList 的 value
     if (Array.isArray(itemValue)) {
-      (tmpValue as any)[valueKey] = itemValue.map((arrayValue, index) => {
+      tmpValue[valueKey] = itemValue.map((arrayValue, index) => {
         if (dayjs.isDayjs(arrayValue) || isMoment(arrayValue)) {
           // For arrays, if no format is defined and dateFormatter is 'string', use 'string' with default format
           const arrayDateFormatter =
@@ -257,16 +291,17 @@ export const conversionMomentValue = <T extends {} = any>(
           valueTypeMap,
           omitNil,
           [valueKey, `${index}`].flat(1),
+          transformMap,
         );
       });
       return;
     }
-    (tmpValue as any)[valueKey] = convertMoment(
+    tmpValue[valueKey] = convertMoment(
       itemValue,
       finalDateFormatter,
       valueType,
     );
   });
 
-  return tmpValue;
+  return tmpValue as T;
 };

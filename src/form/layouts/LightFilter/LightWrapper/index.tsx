@@ -1,15 +1,15 @@
 import { ConfigProvider } from 'antd';
-import type { SizeType as AntdSizeType } from 'antd/lib/config-provider/SizeContext';
-import type { TooltipPlacement } from 'antd/lib/tooltip';
 import { clsx } from 'clsx';
 import React, { useContext, useEffect, useMemo, useState } from 'react';
-import {
-  dateArrayFormatter,
-  FieldLabel,
-  FilterDropdown,
-  getLightFilterRangeDisplayFormat,
-  useRefFunction,
-} from '../../../../utils';
+import type {
+  SizeType as AntdSizeType,
+  TooltipPlacement,
+} from '../../../../utils/antdTypes';
+import { FieldLabel } from '../../../../utils/components/FieldLabel';
+import { FilterDropdown } from '../../../../utils/components/FilterDropdown';
+import { getLightFilterRangeDisplayFormat } from '../../../../utils/conversionMomentValue';
+import { dateArrayFormatter } from '../../../../utils/dateArrayFormatter';
+import { useRefFunction } from '../../../../utils/hooks/useRefFunction';
 import type { LightFilterFooterRender } from '../../../typing';
 import { useStyle } from './style';
 
@@ -20,9 +20,9 @@ export type LightWrapperProps = {
   disabled?: boolean;
   placeholder?: React.ReactNode;
   size?: SizeType;
-  value?: any;
-  onChange?: (value?: any) => void;
-  onBlur?: (value?: any) => void;
+  value?: unknown;
+  onChange?: (value?: unknown) => void;
+  onBlur?: (value?: unknown) => void;
   style?: React.CSSProperties;
   className?: string;
   children?: React.ReactNode;
@@ -35,18 +35,19 @@ export type LightWrapperProps = {
    * @example <caption>自定义数组的转化</caption>
    * labelFormatter={(value) =>value.join('-')} }
    */
-  labelFormatter?: (value: any) => React.ReactNode;
+  labelFormatter?: (value: unknown) => React.ReactNode;
   variant?: 'outlined' | 'filled' | 'borderless';
-  otherFieldProps?: any;
+  otherFieldProps?: { onChange?: (...args: unknown[]) => void };
   valueType?: string;
   allowClear?: boolean;
   footerRender?: LightFilterFooterRender;
   placement?: TooltipPlacement;
 };
 
-const LightWrapper: React.ForwardRefRenderFunction<any, LightWrapperProps> = (
-  props,
-) => {
+const LightWrapper: React.ForwardRefRenderFunction<
+  unknown,
+  LightWrapperProps
+> = (props) => {
   const {
     label,
     size,
@@ -70,10 +71,8 @@ const LightWrapper: React.ForwardRefRenderFunction<any, LightWrapperProps> = (
   const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
   const prefixCls = getPrefixCls('pro-field-light-wrapper');
   const { wrapSSR, hashId } = useStyle(prefixCls);
-  const labelValue = (props as any)[valuePropName!];
-  const [tempValue, setTempValue] = useState<string | undefined | null>(
-    labelValue,
-  );
+  const labelValue = (props as Record<string, unknown>)[valuePropName!];
+  const [tempValue, setTempValue] = useState<unknown>(labelValue);
   const [open, setOpen] = useState(false);
 
   // Form 的 initialValues 是异步注入的，初次渲染时 value 可能还是 undefined，
@@ -84,7 +83,7 @@ const LightWrapper: React.ForwardRefRenderFunction<any, LightWrapperProps> = (
     }
   }, [labelValue, open]);
 
-  const onChange = useRefFunction((...restParams: any[]) => {
+  const onChange = useRefFunction((...restParams: unknown[]) => {
     otherFieldProps?.onChange?.(...restParams);
     propsOnChange?.(...restParams);
   });
@@ -99,7 +98,7 @@ const LightWrapper: React.ForwardRefRenderFunction<any, LightWrapperProps> = (
       !labelFormatter
     ) {
       return dateArrayFormatter(
-        labelValue,
+        labelValue as unknown[],
         getLightFilterRangeDisplayFormat(valueType),
       );
     }
@@ -154,13 +153,30 @@ const LightWrapper: React.ForwardRefRenderFunction<any, LightWrapperProps> = (
       >
         {(() => {
           const childElement = children as React.JSX.Element;
-          const childProps = childElement.props as Record<string, any>;
+          const childProps = childElement.props as {
+            variant?: LightWrapperProps['variant'];
+            fieldProps?: {
+              variant?: LightWrapperProps['variant'];
+              onChange?: (...args: unknown[]) => void;
+            };
+            onChange?: (value: unknown) => void;
+          };
+          // 弹层内的真实控件跟随解析后的 variant：字段显式设置 > LightWrapper 传入
+          // （LightFilter 链路已按 props > 全局 ConfigProvider.variant 合并）> borderless
           const mergedFieldProps = {
             ...childProps?.fieldProps,
-            variant: 'borderless' as const,
-            onChange: (...args: any[]) => {
+            variant:
+              (childProps?.fieldProps
+                ?.variant as LightWrapperProps['variant']) ??
+              variant ??
+              ('borderless' as const),
+            onChange: (...args: unknown[]) => {
               const e = args[0];
-              setTempValue(e?.target ? e.target.value : e);
+              setTempValue(
+                (e as { target?: { value: unknown } })?.target
+                  ? (e as { target: { value: unknown } }).target.value
+                  : e,
+              );
               childProps?.fieldProps?.onChange?.(...args);
             },
           };
@@ -168,11 +184,19 @@ const LightWrapper: React.ForwardRefRenderFunction<any, LightWrapperProps> = (
             ...rest,
             ...childProps,
             [valuePropName!]: tempValue,
-            onChange: (e: any) => {
-              setTempValue(e?.target ? e.target.value : e);
+            onChange: (e: unknown) => {
+              setTempValue(
+                (e as { target?: { value: unknown } })?.target
+                  ? (e as { target: { value: unknown } }).target.value
+                  : e,
+              );
               childProps?.onChange?.(e);
             },
-            variant: 'borderless' as const,
+            variant: childProps?.variant ?? variant ?? ('borderless' as const),
+            // #9062 弹层展开时通知内部的 light 编辑组件切换到可编辑态：
+            // 内部 FieldLabel 的点击被外层 FilterDropdown label 接管，
+            // open 状态无法通过点击传递，无初值时编辑器永不渲染
+            popoverOpen: open,
             fieldProps: mergedFieldProps,
           });
         })()}

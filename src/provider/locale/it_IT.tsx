@@ -11,6 +11,21 @@ const itIT: ProLocale = {
       confirm: 'conferma',
       itemUnit: 'elementi',
     },
+    compactFilter: {
+      placeholder: 'Fai clic qui per aggiungere condizioni di filtro',
+      add: 'Aggiungi filtro',
+      expandAll: 'Mostra tutto',
+      noMore: 'Nessuna altra condizione di filtro',
+      confirm: 'OK',
+      cancel: 'Annulla',
+      selectAll: 'Seleziona tutto',
+      clear: 'Cancella',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'Consigliato',
+    },
   },
   tableForm: {
     search: 'Filtra',
@@ -73,6 +88,10 @@ const itIT: ProLocale = {
   switch: {
     open: 'Apri',
     close: 'Chiudi',
+  },
+  captcha: {
+    getCaptcha: 'Ottieni codice',
+    retryAfter: 'Riprova tra {count}s',
   },
 };
 

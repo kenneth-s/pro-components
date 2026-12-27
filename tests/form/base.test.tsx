@@ -7,6 +7,7 @@ import {
   ProFormCheckbox,
   ProFormColorPicker,
   ProFormDatePicker,
+  ProFormDateRangePicker,
   ProFormDateTimePicker,
   ProFormDateTimeRangePicker,
   ProFormDependency,
@@ -23,30 +24,22 @@ import userEvent from '@testing-library/user-event';
 import { Button, ConfigProvider, Input } from 'antd';
 import dayjs from 'dayjs';
 import React, { act, useEffect, useRef } from 'react';
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_INITIAL_URL } from '../testConstants';
 import { waitForWaitTime } from '../util';
 
-describe('ProForm', () => {
-  beforeAll(() => vi.useFakeTimers());
-  afterAll(() => vi.useRealTimers());
+type QueryOption = { label: string; value: string };
 
+describe('ProForm', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     // 重置 URL 状态以避免测试间状态污染
     window.history.replaceState({}, '', TEST_INITIAL_URL);
   });
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
   });
 
   it('📦 submit props actionsRender=false', async () => {
@@ -118,13 +111,56 @@ describe('ProForm', () => {
     });
   });
 
+  it('🐛 #9211 addon content keeps text and select fields flexible', () => {
+    const wrapper = render(
+      <ProForm submitter={false}>
+        <ProFormText name="text" addonAfter="Text action" />
+        <ProFormSelect name="select" addonAfter="Select action" />
+      </ProForm>,
+    );
+
+    // addon 布局位于 Form.Item 标准 children 内（control-input-content 中），
+    // 内层 flex:1/minWidth:0 容器保证控件可收缩（#9211）
+    const textLayout = wrapper.container
+      .querySelector('input[id$="_text"]')
+      ?.closest('.ant-form-item-control-input-content > div > div');
+    const selectLayout = wrapper.container
+      .querySelector('[id$="_select"]')
+      ?.closest('.ant-form-item-control-input-content > div > div');
+
+    expect(textLayout).toHaveStyle({ flex: '1', minWidth: '0' });
+    expect(selectLayout).toHaveStyle({ flex: '1', minWidth: '0' });
+  });
+
+  it('🐛 Digit addonAfter stays next to fixed-width input', () => {
+    const wrapper = render(
+      <ProForm submitter={false}>
+        <ProFormDigit name="sessionValidTime" width={100} addonAfter="秒" />
+      </ProForm>,
+    );
+
+    // ProForm 默认注入唯一 form name，input id 形如 `${formKey}_${name}`（#9144）
+    const controlContent = wrapper.container
+      .querySelector('[id$="_sessionValidTime"]')
+      ?.closest('.ant-form-item-control-input-content > div');
+    const addon = wrapper.getByText('秒');
+
+    // addon 与控件同在一个 flex 容器中，紧邻渲染
+    expect(controlContent).toContainElement(addon);
+    expect(
+      wrapper.container
+        .querySelector('[id$="_sessionValidTime"]')
+        ?.closest('.ant-form-item-control-input-content'),
+    ).toContainElement(addon);
+  });
+
   // need jsdom support
   it('📦 ProForm support sync form url', async () => {
     const fn = vi.fn();
     const wrapper = render(
       <ProForm
         onFinish={async (values) => {
-          fn(values.layoutTheme);
+          fn(values.navTheme);
         }}
         syncToUrl
       >
@@ -133,7 +169,7 @@ describe('ProForm', () => {
             title: '主题',
             icon: <FontSizeOutlined />,
           }}
-          name="layoutTheme"
+          name="navTheme"
         />
       </ProForm>,
     );
@@ -158,7 +194,7 @@ describe('ProForm', () => {
     const wrapper = render(
       <ProForm
         onFinish={async (values) => {
-          fn(values.layoutTheme);
+          fn(values.navTheme);
         }}
         syncToUrl
         syncToUrlAsImportant
@@ -168,7 +204,7 @@ describe('ProForm', () => {
             title: '主题',
             icon: <FontSizeOutlined />,
           }}
-          name="layoutTheme"
+          name="navTheme"
         />
       </ProForm>,
     );
@@ -193,12 +229,12 @@ describe('ProForm', () => {
     const wrapper = render(
       <ProForm
         onFinish={async (values) => {
-          onFinish(values.layoutTheme);
+          onFinish(values.navTheme);
         }}
         syncToUrl
         syncToInitialValues={false}
       >
-        <ProFormText name="layoutTheme" />
+        <ProFormText name="navTheme" />
         <ProForm.Item shouldUpdate>
           {() => {
             return '123';
@@ -231,11 +267,11 @@ describe('ProForm', () => {
     const wrapper = render(
       <ProForm
         onFinish={async (values) => {
-          fn(values.layoutTheme);
+          fn(values.navTheme);
         }}
         initialValues={{}}
       >
-        <ProFormText name="layoutTheme" />
+        <ProFormText name="navTheme" />
       </ProForm>,
     );
 
@@ -248,11 +284,11 @@ describe('ProForm', () => {
       wrapper.rerender(
         <ProForm
           onFinish={async (values) => {
-            fn(values.layoutTheme);
+            fn(values.navTheme);
           }}
-          initialValues={{ layoutTheme: 'xxx' }}
+          initialValues={{ navTheme: 'xxx' }}
         >
-          <ProFormText name="layoutTheme" />
+          <ProFormText name="navTheme" />
         </ProForm>,
       );
     });
@@ -294,6 +330,8 @@ describe('ProForm', () => {
 
   it('📦 onFinish should simulate button close loading', async () => {
     const fn = vi.fn();
+    // #9019 onFinish 异常现在会 console.error 暴露（不再静默吞掉）
+    const onError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const wrapper = render(
       <ProForm
         onFinish={async () => {
@@ -322,9 +360,13 @@ describe('ProForm', () => {
       const dom = await (await wrapper.findByText('提 交')).parentElement;
       expect(dom?.className.includes('ant-btn-loading')).toBe(false);
     });
+    // 异常已被暴露
+    expect(onError).toHaveBeenCalled();
+    onError.mockRestore();
   });
 
   it('📦 onFinish support params and request', async () => {
+    vi.useRealTimers();
     const wrapper = render(
       <ProForm
         request={async (params) => {
@@ -361,7 +403,34 @@ describe('ProForm', () => {
     wrapper.unmount();
   });
 
+  it('refreshes request values when params return to a cached value (#8375)', async () => {
+    vi.useRealTimers();
+    let requestCount = 0;
+    const request = vi.fn(async (params: Record<string, unknown>) => {
+      requestCount += 1;
+      const id = params.id as number;
+      return { content: `${id}-${requestCount}` };
+    });
+    const renderForm = (id: number) => (
+      <ProForm request={request} params={{ id }}>
+        <ProFormText name="content" />
+      </ProForm>
+    );
+    const wrapper = render(renderForm(0));
+
+    expect(await wrapper.findByDisplayValue('0-1')).toBeTruthy();
+
+    wrapper.rerender(renderForm(1));
+    expect(await wrapper.findByDisplayValue('1-2')).toBeTruthy();
+
+    wrapper.rerender(renderForm(0));
+    expect(await wrapper.findByDisplayValue('0-3')).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(3);
+    wrapper.unmount();
+  });
+
   it('📦 request rewrite initialsValue', async () => {
+    vi.useRealTimers();
     const wrapper = render(
       <ProForm
         request={async () => {
@@ -414,7 +483,7 @@ describe('ProForm', () => {
   });
 
   it('📦 support formRef', async () => {
-    const formRef = React.createRef<ProFormInstance<any>>();
+    const formRef = React.createRef<ProFormInstance<{ test: string[] }>>();
     const wrapper = render(
       <ProForm
         formRef={formRef}
@@ -427,7 +496,7 @@ describe('ProForm', () => {
       >
         <ProFormText
           name="test"
-          transform={(value) => {
+          transform={(value: string) => {
             return {
               test: value.split(','),
             };
@@ -458,7 +527,8 @@ describe('ProForm', () => {
 
   // https://github.com/ant-design/pro-components/issues/8471
   it('📦 support formRef nativeElement', async () => {
-    const formRef = React.createRef<any>();
+    const formRef =
+      React.createRef<import('../../src/form/BaseForm/typing').ProFormRef>();
     const wrapper = render(
       <ProForm formRef={formRef}>
         <ProFormText name="test" />
@@ -606,6 +676,20 @@ describe('ProForm', () => {
     wrapper.unmount();
   });
 
+  it('📦 submitter props support submitButtonProps=false', () => {
+    const wrapper = render(
+      <ProForm
+        submitter={{
+          submitButtonProps: false,
+        }}
+      />,
+    );
+
+    expect(wrapper.queryByText('提 交')).toBeNull();
+    expect(wrapper.getByText('重 置')).toBeTruthy();
+    wrapper.unmount();
+  });
+
   it('📦 submitter props support resetButtonProps', async () => {
     const fn = vi.fn();
     const wrapper = render(
@@ -750,7 +834,9 @@ describe('ProForm', () => {
 
     act(() => {
       fireEvent.change(
-        wrapper.baseElement.querySelectorAll<HTMLElement>('input#name')[0],
+        wrapper.baseElement.querySelectorAll<HTMLElement>(
+          'input[id$="_name"]',
+        )[0],
         {
           target: {
             value: 'test',
@@ -934,7 +1020,7 @@ describe('ProForm', () => {
                 name="useMode"
                 label={
                   <span id="label_text">{`与《${values?.name || ''}》 与 《${
-                    values?.name2?.text || ''
+                    (values?.name2 as { text?: string })?.text || ''
                   }》合同约定生效方式`}</span>
                 }
               />
@@ -947,7 +1033,9 @@ describe('ProForm', () => {
     await wrapper.findByText('提 交');
     act(() => {
       fireEvent.change(
-        wrapper.baseElement.querySelectorAll<HTMLElement>('input#name')[0],
+        wrapper.baseElement.querySelectorAll<HTMLElement>(
+          'input[id$="_name"]',
+        )[0],
         {
           target: {
             value: 'test',
@@ -959,7 +1047,7 @@ describe('ProForm', () => {
     act(() => {
       fireEvent.change(
         wrapper.baseElement.querySelectorAll<HTMLElement>(
-          'input#name2_text',
+          'input[id$="_name2_text"]',
         )[0],
         {
           target: {
@@ -1120,14 +1208,88 @@ describe('ProForm', () => {
     wrapper.unmount();
   });
 
+  it('🐛 onValuesChange should preserve empty values when omitNil is enabled', async () => {
+    const onValuesChange = vi.fn();
+    const wrapper = render(
+      <ProForm onValuesChange={onValuesChange} omitNil>
+        <ProFormText name="name" fieldProps={{ id: 'omitNilInput' }} />
+      </ProForm>,
+    );
+    await wrapper.findByText('提 交');
+
+    const input =
+      wrapper.baseElement.querySelector<HTMLInputElement>(
+        'input#omitNilInput',
+      )!;
+    fireEvent.change(input, { target: { value: 'test' } });
+    fireEvent.change(input, { target: { value: '' } });
+
+    expect(onValuesChange).toHaveBeenLastCalledWith({ name: '' }, { name: '' });
+    wrapper.unmount();
+  });
+
+  it('🐛 onValuesChange should not call transform for an empty field when omitNil is enabled (#9802)', async () => {
+    const onValuesChange = vi.fn();
+    const transform = vi.fn((value: string[]) => ({
+      createdFrom: value[0],
+      createdTo: value[1],
+    }));
+    const wrapper = render(
+      <ProForm onValuesChange={onValuesChange}>
+        <ProFormText name="keyword" fieldProps={{ id: 'keywordInput' }} />
+        <ProFormDateRangePicker name="created" transform={transform} />
+      </ProForm>,
+    );
+    await wrapper.findByText('提 交');
+
+    const input = wrapper.baseElement.querySelector<HTMLInputElement>(
+      'input#keywordInput',
+    )!;
+    fireEvent.change(input, { target: { value: 'test' } });
+
+    expect(transform).not.toHaveBeenCalled();
+    expect(onValuesChange).toHaveBeenLastCalledWith(
+      { keyword: 'test' },
+      { keyword: 'test', created: undefined },
+    );
+    expect('created' in onValuesChange.mock.lastCall![1]).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('🐛 onValuesChange still passes empty values to transform when omitNil is false', async () => {
+    const onValuesChange = vi.fn();
+    const transform = vi.fn((value?: string[]) => ({
+      createdFrom: value?.[0],
+    }));
+    const wrapper = render(
+      <ProForm onValuesChange={onValuesChange} omitNil={false}>
+        <ProFormText name="keyword" fieldProps={{ id: 'keywordInput' }} />
+        <ProFormDateRangePicker name="created" transform={transform} />
+      </ProForm>,
+    );
+    await wrapper.findByText('提 交');
+
+    const input = wrapper.baseElement.querySelector<HTMLInputElement>(
+      'input#keywordInput',
+    )!;
+    fireEvent.change(input, { target: { value: 'test' } });
+
+    expect(transform).toHaveBeenCalledWith(
+      undefined,
+      ['created'],
+      expect.anything(),
+    );
+    wrapper.unmount();
+  });
+
   it('📦 ProFormField support onChange', async () => {
     const fn = vi.fn();
     const wrapper = render(
       <ProForm>
         <ProFormField
           name="phone2"
-          // @ts-ignore
-          onChange={(e) => {
+
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
             fn(e.target.value);
           }}
         >
@@ -1352,7 +1514,7 @@ describe('ProForm', () => {
     const onSearch = vi.fn();
     const onValuesChange = vi.fn();
     const wrapper = render(
-      <ProForm
+      <ProForm<{ userQuery?: QueryOption | QueryOption[] }>
         onValuesChange={async (values) => {
           //  {"disabled": undefined, "key": "all", "label": "全部", "value": "all"}
           if (values.userQuery) {
@@ -1361,8 +1523,11 @@ describe('ProForm', () => {
               values.userQuery.length > 0
             ) {
               onValuesChange(values.userQuery[0].label);
-            } else if (values.userQuery.label) {
-              onValuesChange(values.userQuery.label);
+            } else if (
+              !Array.isArray(values.userQuery) &&
+              values.userQuery?.label
+            ) {
+              onValuesChange(values.userQuery?.label);
             }
           }
         }}
@@ -1989,9 +2154,9 @@ describe('ProForm', () => {
     const onSearch = vi.fn();
     const onFinish = vi.fn();
     const wrapper = render(
-      <ProForm
+      <ProForm<{ userQuery?: QueryOption[] }>
         onFinish={async (values) => {
-          onFinish(values?.userQuery?.length || 0);
+          onFinish(values.userQuery?.length || 0);
         }}
       >
         <ProFormSelect.SearchSelect
@@ -2067,13 +2232,16 @@ describe('ProForm', () => {
   it('📦 SearchSelect filter support optionGroup', async () => {
     const onValuesChange = vi.fn();
     const wrapper = render(
-      <ProForm
+      <ProForm<{ userQuery?: QueryOption | QueryOption[] }>
         onValuesChange={async (values) => {
           if (values?.userQuery) {
             if (Array.isArray(values.userQuery) && values.userQuery[0]?.value) {
               onValuesChange(values.userQuery[0].value);
-            } else if (values.userQuery.value) {
-              onValuesChange(values.userQuery.value);
+            } else if (
+              !Array.isArray(values.userQuery) &&
+              values.userQuery?.value
+            ) {
+              onValuesChange(values.userQuery?.value);
             }
           }
         }}
@@ -2195,13 +2363,16 @@ describe('ProForm', () => {
   it('📦 SearchSelect filter support (', async () => {
     const onValuesChange = vi.fn();
     const wrapper = render(
-      <ProForm
+      <ProForm<{ userQuery?: QueryOption | QueryOption[] }>
         onValuesChange={async (values) => {
           if (values?.userQuery) {
             if (Array.isArray(values.userQuery) && values.userQuery[0]?.value) {
               onValuesChange(values.userQuery[0].value);
-            } else if (values.userQuery.value) {
-              onValuesChange(values.userQuery.value);
+            } else if (
+              !Array.isArray(values.userQuery) &&
+              values.userQuery?.value
+            ) {
+              onValuesChange(values.userQuery?.value);
             }
           }
         }}
@@ -2288,9 +2459,9 @@ describe('ProForm', () => {
     const onFinish = vi.fn();
 
     const wrapper = render(
-      <ProForm
+      <ProForm<{ userQuery?: QueryOption[] }>
         onFinish={async (values) => {
-          onFinish(values?.userQuery?.length);
+          onFinish(values.userQuery?.length);
         }}
       >
         <ProFormSelect.SearchSelect
@@ -2434,6 +2605,48 @@ describe('ProForm', () => {
     });
 
     wrapper.unmount();
+  });
+
+  it('SearchSelect supports the antd 6 showSearch object', async () => {
+    const onSearch = vi.fn();
+    const wrapper = render(
+      <ProFormSelect.SearchSelect
+        name="status"
+        fieldProps={{
+          mode: 'multiple',
+          showSearch: {
+            autoClearSearchValue: false,
+            optionFilterProp: 'value',
+            onSearch,
+          },
+        }}
+        options={[
+          { label: '未解决', value: 'open' },
+          { label: '已解决', value: 'closed' },
+        ]}
+      />,
+    );
+
+    fireEvent.mouseDown(wrapper.baseElement.querySelector('.ant-select')!);
+    const searchInput =
+      wrapper.baseElement.querySelector<HTMLInputElement>('.ant-select-input')!;
+    fireEvent.change(searchInput, { target: { value: 'open' } });
+
+    await waitFor(() => {
+      expect(onSearch).toHaveBeenCalledWith('open');
+      expect(
+        document.body.querySelectorAll(
+          '.ant-select-item.ant-select-item-option',
+        ),
+      ).toHaveLength(1);
+    });
+
+    fireEvent.click(
+      document.body.querySelector<HTMLElement>(
+        '.ant-select-item.ant-select-item-option',
+      )!,
+    );
+    expect(searchInput.value).toBe('open');
   });
 
   it('📦 Select support single', async () => {
@@ -2610,9 +2823,9 @@ describe('ProForm', () => {
   it('📦 Select support labelInValue single', async () => {
     const onFinish = vi.fn();
     const wrapper = render(
-      <ProForm
+      <ProForm<{ userQuery?: QueryOption }>
         onFinish={async (values) => {
-          onFinish(values?.userQuery.value);
+          onFinish(values.userQuery?.value);
         }}
       >
         <ProFormSelect
@@ -2724,9 +2937,9 @@ describe('ProForm', () => {
     const onFinish = vi.fn();
 
     const wrapper = render(
-      <ProForm
+      <ProForm<{ userQuery?: QueryOption[] }>
         onFinish={async (values) => {
-          onFinish(values?.userQuery?.length);
+          onFinish(values.userQuery?.length);
         }}
       >
         <ProFormSelect
@@ -2891,14 +3104,84 @@ describe('ProForm', () => {
     wrapper.unmount();
   });
 
+  it('🐛 #9292 hides a retained multiple search value while blurred', async () => {
+    const wrapper = render(
+      <ProForm>
+        <ProFormSelect
+          name="products"
+          mode="multiple"
+          showSearch
+          request={async () => [
+            { label: 'Product 34', value: '34' },
+            { label: 'Product 35', value: '35' },
+          ]}
+          fieldProps={{ autoClearSearchValue: false }}
+        />
+      </ProForm>,
+    );
+
+    const selector = wrapper.container.querySelector('.ant-select')!;
+    fireEvent.mouseDown(selector);
+    const input = await waitFor(() => {
+      const element =
+        wrapper.container.querySelector<HTMLInputElement>('.ant-select-input');
+      expect(element).toBeTruthy();
+      return element!;
+    });
+
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '34' } });
+    await waitFor(() => expect(input.value).toBe('34'));
+
+    fireEvent.blur(input);
+    await waitFor(() => expect(input.value).toBe(''));
+
+    fireEvent.focus(input);
+    await waitFor(() => expect(input.value).toBe('34'));
+  });
+
+  it('🐛 #9222 matches request options by value as well as label', async () => {
+    const wrapper = render(
+      <ProFormSelect
+        name="user"
+        showSearch
+        request={async () => [
+          { label: '张三', value: 'zhangsan' },
+          { label: '李四', value: 'lisi' },
+        ]}
+      />,
+    );
+
+    fireEvent.mouseDown(wrapper.container.querySelector('.ant-select')!);
+    await waitFor(() => {
+      expect(
+        document.body.querySelectorAll(
+          '.ant-select-item.ant-select-item-option',
+        ),
+      ).toHaveLength(2);
+    });
+
+    const input =
+      wrapper.container.querySelector<HTMLInputElement>('.ant-select-input')!;
+    fireEvent.change(input, { target: { value: 'zhangsan' } });
+
+    await waitFor(() => {
+      const options = document.body.querySelectorAll(
+        '.ant-select-item.ant-select-item-option',
+      );
+      expect(options).toHaveLength(1);
+      expect(options[0].textContent).toBe('张三');
+    });
+  });
+
   it('📦 Select support multiple and autoClearSearchValue: true', async () => {
     const onSearch = vi.fn();
     const onFinish = vi.fn();
 
     const wrapper = render(
-      <ProForm
+      <ProForm<{ userQuery?: QueryOption[] }>
         onFinish={async (values) => {
-          onFinish(values?.userQuery?.length);
+          onFinish(values.userQuery?.length);
         }}
       >
         <ProFormSelect
@@ -3218,7 +3501,9 @@ describe('ProForm', () => {
     const wrapper = render(
       <ProForm
         onValuesChange={async (values) => {
-          onFinish(values?.color?.toHexString?.());
+          onFinish(
+            (values?.color as { toHexString(): string })?.toHexString?.(),
+          );
         }}
       >
         <ProFormColorPicker name="color" label="颜色选择" />
@@ -3238,6 +3523,93 @@ describe('ProForm', () => {
         .click();
     });
     expect(onFinish).toHaveBeenCalledWith('#f5222d');
+  });
+
+  // 验证 https://github.com/ant-design/pro-components/issues/9668
+  // 默认 preset 的 label 通过 i18n 国际化（默认 en 为 Recommended，zh 为 推荐）
+  it('📦 ColorPicker default preset label uses i18n', async () => {
+    const wrapper = render(
+      <ProForm>
+        <ProFormColorPicker name="color" label="颜色选择" />
+      </ProForm>,
+    );
+
+    act(() => {
+      wrapper.baseElement
+        .querySelectorAll<HTMLElement>('.ant-pro-field-color-picker')[0]
+        .click();
+    });
+
+    // 面板里应显示当前语言的 label
+    expect(
+      wrapper.baseElement.querySelector('.ant-color-picker-presets-label')
+        ?.textContent,
+    ).toBeTruthy();
+    // 仍能点击预设颜色
+    act(() => {
+      wrapper.baseElement
+        .querySelectorAll<HTMLElement>('.ant-color-picker-presets-color')[0]
+        .click();
+    });
+    expect(
+      wrapper.baseElement.querySelector('.ant-color-picker-presets-color'),
+    ).toBeTruthy();
+  });
+
+  // 验证 fieldProps.presets 能覆盖默认预设（来自 issue 的核心诉求之一）
+  it('📦 ColorPicker fieldProps.presets overrides default presets', async () => {
+    const wrapper = render(
+      <ProForm>
+        <ProFormColorPicker
+          name="color"
+          label="颜色选择"
+          fieldProps={{
+            presets: [
+              {
+                label: '推荐色',
+                colors: ['#ff0000'],
+              },
+            ],
+          }}
+        />
+      </ProForm>,
+    );
+
+    act(() => {
+      wrapper.baseElement
+        .querySelectorAll<HTMLElement>('.ant-pro-field-color-picker')[0]
+        .click();
+    });
+
+    // 应显示自定义 label
+    const labelEle = wrapper.baseElement.querySelector(
+      '.ant-color-picker-presets-label',
+    );
+    expect(labelEle?.textContent).toBe('推荐色');
+  });
+
+  // 验证 fieldProps.presets 传 null 可以去掉默认预设（issue 的另一个诉求）
+  it('📦 ColorPicker fieldProps.presets=null removes default presets', async () => {
+    const wrapper = render(
+      <ProForm>
+        <ProFormColorPicker
+          name="color"
+          label="颜色选择"
+          fieldProps={{ presets: null as unknown as undefined }}
+        />
+      </ProForm>,
+    );
+
+    act(() => {
+      wrapper.baseElement
+        .querySelectorAll<HTMLElement>('.ant-pro-field-color-picker')[0]
+        .click();
+    });
+
+    // 面板里不应有 presets 区块
+    expect(
+      wrapper.baseElement.querySelector('.ant-color-picker-presets'),
+    ).toBeFalsy();
   });
 
   it('📦 validateFieldsReturnFormatValue', async () => {
@@ -3516,11 +3888,11 @@ describe('ProForm', () => {
       const clearButton =
         wrapper.baseElement.querySelector<HTMLElement>('.ant-select-clear');
       if (clearButton) {
-        fireEvent.mouseDown(clearButton);
+        fireEvent.click(clearButton);
       }
     });
 
-    expect(onChange).toHaveBeenCalledWith(undefined);
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
     wrapper.unmount();
   });
 
@@ -3544,8 +3916,9 @@ describe('ProForm', () => {
 
     await waitForWaitTime(300);
     act(() => {
-      const dom =
-        html.baseElement.querySelector<HTMLInputElement>('input#count')!;
+      const dom = html.baseElement.querySelector<HTMLInputElement>(
+        'input[id$="_count"]',
+      )!;
       fireEvent.change(dom, {
         target: {
           value: '22.22',
@@ -3556,7 +3929,8 @@ describe('ProForm', () => {
     });
     await waitForWaitTime(300);
     expect(
-      html.baseElement.querySelector<HTMLInputElement>('input#count')?.value,
+      html.baseElement.querySelector<HTMLInputElement>('input[id$="_count"]')
+        ?.value,
     ).toBe('22');
 
     await act(async () => {
@@ -3587,8 +3961,9 @@ describe('ProForm', () => {
 
     await waitForWaitTime(100);
 
-    const dom =
-      html.baseElement.querySelector<HTMLInputElement>('input#count')!;
+    const dom = html.baseElement.querySelector<HTMLInputElement>(
+      'input[id$="_count"]',
+    )!;
 
     await act(async () => {
       fireEvent.change(dom, {
@@ -3757,7 +4132,7 @@ describe('ProForm', () => {
   });
 
   it('📦 getFieldsFormatValue should work correctly', async () => {
-    const formRef = React.createRef<ProFormInstance<any>>();
+    const formRef = React.createRef<ProFormInstance>();
     const wrapper = render(
       <ProForm
         formRef={formRef}
@@ -3776,7 +4151,7 @@ describe('ProForm', () => {
         <ProFormDigit name="age" />
         <ProFormText
           name="tags"
-          transform={(value) => {
+          transform={(value: string) => {
             return {
               tags: value.split(','),
             };
@@ -3877,7 +4252,7 @@ describe('ProForm', () => {
   });
 
   it('📦 getFieldsFormatValue should handle omitNil correctly', async () => {
-    const formRef = React.createRef<ProFormInstance<any>>();
+    const formRef = React.createRef<ProFormInstance>();
     const wrapper = render(
       <ProForm
         formRef={formRef}
@@ -4001,7 +4376,7 @@ describe('ProForm', () => {
   });
 
   it('📦 getFieldsFormatValue should handle date formatting', async () => {
-    const formRef = React.createRef<ProFormInstance<any>>();
+    const formRef = React.createRef<ProFormInstance>();
     const wrapper = render(
       <ProForm
         formRef={formRef}
@@ -4028,7 +4403,7 @@ describe('ProForm', () => {
   });
 
   it('📦 getFieldsFormatValue should handle complex transforms', async () => {
-    const formRef = React.createRef<ProFormInstance<any>>();
+    const formRef = React.createRef<ProFormInstance>();
     const wrapper = render(
       <ProForm
         formRef={formRef}
@@ -4040,14 +4415,14 @@ describe('ProForm', () => {
       >
         <ProFormText
           name="price"
-          transform={(value) => ({
+          transform={(value: string) => ({
             price: parseFloat(value),
             currency: 'USD',
           })}
         />
         <ProFormText
           name="tags"
-          transform={(value) => ({
+          transform={(value: string) => ({
             tags: value.split(','),
             tagCount: value.split(',').length,
           })}
@@ -4092,7 +4467,7 @@ describe('ProForm', () => {
   });
 
   it('📦 validateFieldsReturnFormatValue should work correctly', async () => {
-    const formRef = React.createRef<ProFormInstance<any>>();
+    const formRef = React.createRef<ProFormInstance>();
     const wrapper = render(
       <ProForm
         formRef={formRef}
@@ -4135,8 +4510,52 @@ describe('ProForm', () => {
     wrapper.unmount();
   });
 
+  it('validateFieldsReturnFormatValue applies ProForm.Item transform (#9179)', async () => {
+    const formRef = React.createRef<ProFormInstance>();
+    render(
+      <ProForm formRef={formRef} initialValues={{ name: { x: 'ffffffff' } }}>
+        <ProForm.Item name="name" transform={(value: { x: string }) => value.x}>
+          <Input />
+        </ProForm.Item>
+      </ProForm>,
+    );
+
+    await waitFor(() => expect(formRef.current).toBeTruthy());
+    await expect(
+      formRef.current!.validateFieldsReturnFormatValue!(),
+    ).resolves.toEqual({ name: 'ffffffff' });
+  });
+
+  it('does not reconvert values already emitted by the component (#9285)', async () => {
+    const Tags = ({
+      value,
+      onChange,
+    }: {
+      value?: string[];
+      onChange?: (v: string[]) => void;
+    }) => (
+      <button type="button" onClick={() => onChange?.(value?.slice(1) ?? [])}>
+        {value?.join(',')}
+      </button>
+    );
+    const wrapper = render(
+      <ProForm initialValues={{ tags: 'a,b' }}>
+        <ProForm.Item
+          name="tags"
+          convertValue={(value: string) => value.split(',')}
+        >
+          <Tags />
+        </ProForm.Item>
+      </ProForm>,
+    );
+
+    fireEvent.click(await wrapper.findByRole('button', { name: 'a,b' }));
+
+    expect(await wrapper.findByRole('button', { name: 'b' })).toBeTruthy();
+  });
+
   it('📦 getFieldsFormatValue should handle complex transforms', async () => {
-    const formRef = React.createRef<ProFormInstance<any>>();
+    const formRef = React.createRef<ProFormInstance>();
     const wrapper = render(
       <ProForm
         formRef={formRef}
@@ -4148,14 +4567,14 @@ describe('ProForm', () => {
       >
         <ProFormText
           name="price"
-          transform={(value) => ({
+          transform={(value: string) => ({
             price: parseFloat(value),
             currency: 'USD',
           })}
         />
         <ProFormText
           name="tags"
-          transform={(value) => ({
+          transform={(value: string) => ({
             tags: value.split(','),
             tagCount: value.split(',').length,
           })}
@@ -4190,7 +4609,7 @@ describe('ProForm', () => {
   });
 
   it('📦 debug transform registration', async () => {
-    const formRef = React.createRef<ProFormInstance<any>>();
+    const formRef = React.createRef<ProFormInstance>();
     const wrapper = render(
       <ProForm
         formRef={formRef}
@@ -4200,7 +4619,7 @@ describe('ProForm', () => {
       >
         <ProFormText
           name="test"
-          transform={(value) => {
+          transform={(value: string) => {
             return {
               test: value.split(','),
             };
@@ -4337,7 +4756,7 @@ describe('ProForm 修复增强用例', () => {
   });
 
   it('dateTime 支持自定义格式字符串', async () => {
-    const formRef = React.createRef<ProFormInstance<any>>();
+    const formRef = React.createRef<ProFormInstance>();
     const wrapper = render(
       <ProForm
         formRef={formRef}

@@ -11,6 +11,21 @@ const viVN: ProLocale = {
       confirm: 'Xác nhận',
       itemUnit: 'Mục',
     },
+    compactFilter: {
+      placeholder: 'Nhấp vào đây để thêm điều kiện lọc',
+      add: 'Thêm bộ lọc',
+      expandAll: 'Xem tất cả',
+      noMore: 'Không còn điều kiện lọc nào nữa',
+      confirm: 'OK',
+      cancel: 'Hủy',
+      selectAll: 'Chọn tất cả',
+      clear: 'Xóa',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'Đề xuất',
+    },
   },
   tableForm: {
     search: 'Tìm kiếm',
@@ -73,6 +88,10 @@ const viVN: ProLocale = {
   switch: {
     open: 'mở',
     close: 'đóng',
+  },
+  captcha: {
+    getCaptcha: 'Nhận mã xác minh',
+    retryAfter: 'Thử lại sau {count} giây',
   },
 };
 

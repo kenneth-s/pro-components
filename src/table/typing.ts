@@ -1,4 +1,9 @@
-import type { SpinProps, TableProps } from 'antd';
+import type {
+  PopoverProps,
+  SpinProps,
+  TablePaginationConfig,
+  TableProps,
+} from 'antd';
 import type { SizeType } from 'antd/lib/config-provider/SizeContext';
 import type { NamePath } from 'antd/lib/form/interface';
 import type { SearchProps } from 'antd/lib/input';
@@ -23,6 +28,7 @@ import type {
   ProSchemaComponentTypes,
   ProTableEditableFnType,
   RowEditableConfig,
+  SearchConvertKeyFn,
   SearchTransformKeyFn,
 } from '../utils';
 import type { AlertRenderType } from './components/Alert';
@@ -36,15 +42,22 @@ export type PageInfo = {
   pageSize: number;
   total: number;
   current: number;
+  nextToken?: string;
 };
 
 export type RequestData<T> = {
   data: T[] | undefined;
   success?: boolean;
   total?: number;
-} & Record<string, any>;
+  nextToken?: string;
+} & Record<string, unknown>;
 
-export type UseFetchDataAction<T = any> = {
+export type ProTablePaginationConfig = TablePaginationConfig & {
+  /** @name 分页模式。cursor 模式仅显示上一页/下一页 */
+  type?: 'offset' | 'cursor';
+};
+
+export type UseFetchDataAction<T = Record<string, unknown>> = {
   dataSource: T[];
   setDataSource: (dataSource: T[]) => void;
   loading: boolean | SpinProps | undefined;
@@ -57,9 +70,9 @@ export type UseFetchDataAction<T = any> = {
 };
 
 /** 转化列的定义 */
-export type ColumnRenderInterface<T> = {
+export type ColumnRenderInterface<T, Value = unknown> = {
   item: ProColumns<T>;
-  text: any;
+  text: Value;
   row: T;
   index: number;
   columnEmptyText?: ProFieldEmptyText;
@@ -67,7 +80,8 @@ export type ColumnRenderInterface<T> = {
   counter: ReturnType<ContainerType>;
 };
 
-export type TableRowSelection = TableProps<any>['rowSelection'];
+export type TableRowSelection<T = Record<string, unknown>> =
+  TableProps<T>['rowSelection'];
 
 /**
  * Request filter 參數
@@ -98,7 +112,11 @@ export type ExtraProColumnType<T> = Omit<
   sorter?: ProSorter<T>;
 };
 
-export type ProColumnType<T = unknown, ValueType = 'text'> = ProSchema<
+export type ProColumnType<
+  T = unknown,
+  ValueType = 'text',
+  FieldValue = unknown,
+> = ProSchema<
   T,
   ExtraProColumnType<T> & {
     children?: ProColumns<T>[];
@@ -111,24 +129,47 @@ export type ProColumnType<T = unknown, ValueType = 'text'> = ProSchema<
      */
     colSize?: number;
 
+    /** 表单控件宽度。与表格共用 columns 时，可用它覆盖表格列宽 width */
+    formWidth?: number | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+
     /** 搜索表单的默认值 */
-    initialValue?: any;
+    initialValue?: unknown;
 
     /** @name 是否缩略 */
     ellipsis?: ProEllipsis;
     /** @name 是否拷贝 */
     copyable?: boolean;
 
+    /**
+     * @name 同值单元格纵向自动合并
+     *
+     * 开启后，当前页内该列连续相同值的单元格自动合并（类似 Excel 单元格合并），
+     * 组首行 rowSpan 为组长度，组内后续行不渲染。排序、筛选、分页切换后自动重算。
+     * 与表级 mergeFields 同时存在时，mergeFields 的字段顺序优先，autoMerge 列按
+     * 列顺序补充。用户手动 onCell 显式返回的 rowSpan 优先于自动合并结果。
+     *
+     * 注意：树形数据（children）下自动合并不生效（展开子行与跨行单元格冲突）；
+     * 可编辑表格中编辑中的行不参与合并；合并场景建议配合 `bordered`
+     * 全边框使用，合并区域视觉边界更完整（bordered 与合并逻辑正交，不默认开启）。
+     */
+    autoMerge?: boolean;
+
+    /** 获取时将数据转化为编辑组件接收的格式 */
+    convertValue?: SearchConvertKeyFn<FieldValue>;
+
+    /** 提交或保存时转化字段值 */
+    transform?: SearchTransformKeyFn<FieldValue, T>;
+
     /** 在查询表单中隐藏 */
     search?:
       | boolean
       | {
           /**
-           * Transform: (value: any) => ({ startTime: value[0], endTime: value[1] }),
+           * Transform: (value: [string,string]) => ({ startTime: value[0], endTime: value[1] }),
            *
            * @name 转化值的key, 一般用于时间区间的转化
            */
-          transform: SearchTransformKeyFn;
+          transform: SearchTransformKeyFn<FieldValue, T>;
         };
 
     /** @name 在 table 中隐藏 */
@@ -150,7 +191,13 @@ export type ProColumnType<T = unknown, ValueType = 'text'> = ProSchema<
     order?: number;
 
     /** @name 可编辑表格是否可编辑 */
-    editable?: boolean | ProTableEditableFnType<T>;
+    editable?: boolean | ProTableEditableFnType<T, FieldValue>;
+
+    /** 可编辑单元格的校验错误展示方式，默认为 popover */
+    errorType?: 'popover' | 'default';
+
+    /** errorType 为 popover 时传递给 Popover 的属性 */
+    popoverProps?: PopoverProps;
 
     /**
      * 用于 ProList，指定该列映射到列表项的哪个插槽位置
@@ -181,13 +228,20 @@ export type ProColumnType<T = unknown, ValueType = 'text'> = ProSchema<
         };
   },
   ProSchemaComponentTypes,
-  ValueType
+  ValueType,
+  {
+    errorType?: 'default' | 'popover';
+    popoverProps?: import('antd').PopoverProps;
+  },
+  FieldValue
 >;
 
-export type ProColumns<T = any, ValueType = 'text'> = ProColumnType<
-  T,
-  ValueType
->;
+/** Third parameter describes the raw cell value, including custom value types. */
+export type ProColumns<
+  T = Record<string, unknown>,
+  ValueType = 'text',
+  FieldValue = unknown,
+> = ProColumnType<T, ValueType, FieldValue>;
 
 export type BorderedType = 'search' | 'table';
 
@@ -222,6 +276,21 @@ export type ProTableProps<DataSource, U, ValueType = 'text'> = {
    */
   columns?: ProColumns<DataSource, ValueType>[];
   /**
+   * @name 同值单元格纵向自动合并的字段列表
+   *
+   * 批量指定需要自动合并的字段（对应列的 dataIndex，嵌套路径以点号连接），
+   * 数组顺序即多级合并顺序：先按第一个字段合并，再在其组内按后续字段合并。
+   * 与列配置 autoMerge 同时存在时，mergeFields 顺序优先，autoMerge 列按列顺序
+   * 补充。只合并当前页内连续同值，排序、筛选、分页切换后自动重算。
+   *
+   * 注意：树形数据（children）下自动合并不生效（展开子行与跨行单元格冲突）；
+   * 可编辑表格中编辑中的行不参与合并；合并场景建议配合 `bordered`
+   * 全边框使用，合并区域视觉边界更完整（bordered 与合并逻辑正交，不默认开启）。
+   *
+   * @example mergeFields={['city', 'area']}
+   */
+  mergeFields?: string[];
+  /**
    * @name ListToolBar 的属性
    */
   toolbar?: ListToolBarProps;
@@ -245,6 +314,8 @@ export type ProTableProps<DataSource, U, ValueType = 'text'> = {
 
   /**
    * @name table 外面卡片的设置
+   * @description variant 在未配置 cardBordered 时生效，
+   * 未配置时回退到 ConfigProvider 的 card.variant
    */
   cardProps?: ProCardProps | false;
 
@@ -296,6 +367,7 @@ export type ProTableProps<DataSource, U, ValueType = 'text'> = {
     params: U & {
       pageSize?: number;
       current?: number;
+      nextToken?: string;
       keyword?: string;
     },
     sort: Record<string, SortOrder>,
@@ -303,7 +375,7 @@ export type ProTableProps<DataSource, U, ValueType = 'text'> = {
   ) => Promise<Partial<RequestData<DataSource>>>;
 
   /** @name 对数据进行一些处理 */
-  postData?: any;
+  postData?: (dataSource: DataSource[]) => DataSource[];
   /** @name 默认的数据 */
   defaultData?: DataSource[];
 
@@ -390,7 +462,9 @@ export type ProTableProps<DataSource, U, ValueType = 'text'> = {
     | ((value: dayjs.Dayjs, valueType: string) => string | number)
     | false;
   /** @name 格式化搜索表单提交数据 */
-  beforeSearchSubmit?: (params: Partial<U>) => any;
+  beforeSearchSubmit?: (
+    params: Partial<U>,
+  ) => Partial<U> | Record<string, unknown>;
   /**
    * 设置或者返回false 即可关闭
    *
@@ -442,7 +516,15 @@ export type ProTableProps<DataSource, U, ValueType = 'text'> = {
    * @name 可编辑表格修改数据的改变
    */
   onDataSourceChange?: (dataSource: DataSource[]) => void;
-  /** @name 查询表单和 Table 的卡片 border 配置 */
+  /**
+   * @name 查询表单和 Table 的卡片 border 配置
+   *
+   * 显式配置的区域优先级最高；未配置的区域依次回退到
+   * cardProps.variant（仅 Table 卡片）、ConfigProvider 的 card.variant，
+   * 最后是无边框
+   *
+   * @example cardBordered={{ search: false, table: true }}
+   */
   cardBordered?: Bordered;
   /** @name 去抖时间 */
   debounceTime?: number;
@@ -462,8 +544,15 @@ export type ProTableProps<DataSource, U, ValueType = 'text'> = {
   /**
    * 错误边界自定义
    */
-  ErrorBoundary?: React.ComponentClass<any, any> | false;
-} & Omit<TableProps<DataSource>, 'columns' | 'rowSelection'>;
+  ErrorBoundary?: React.ComponentClass<React.PropsWithChildren> | false;
+  /**
+   * 表格滚动时触发。rc-table 原生仅在设置 scroll.y 时回调；
+   * 未设置 scroll.y 时 ProTable 通过捕获相补挂（仅水平方向生效）
+   */
+  onScroll?: React.UIEventHandler<HTMLDivElement>;
+  /** @name 分页配置，cursor 模式使用 request 返回的 nextToken 顺序翻页 */
+  pagination?: false | ProTablePaginationConfig;
+} & Omit<TableProps<DataSource>, 'columns' | 'pagination' | 'rowSelection'>;
 
 export type ActionType = ProCoreActionType & {
   /** 原生 DOM 元素引用 */
@@ -472,6 +561,11 @@ export type ActionType = ProCoreActionType & {
   focus?: () => void;
   fullScreen?: () => void;
   setPageInfo?: (page: Partial<PageInfo>) => void;
+  /** 获取当前服务端排序和筛选参数 */
+  getSortFilter?: () => {
+    sort: Record<string, SortOrder>;
+    filter: Record<string, FilterValue>;
+  };
   /**
    * 对齐 antd Table ScrollConfig
    * - number: 作为 top 处理
@@ -488,60 +582,16 @@ export type ActionType = ProCoreActionType & {
   ) => void;
 };
 
-/**
- * 用于定义 useFetch 的参数类型
- * @typedef {Object} UseFetchProps
- * @property {any} [dataSource] - 数据源，可选参数
- * @property {UseFetchDataAction['loading']} loading - 数据加载状态，必须参数
- * @property {(loading: UseFetchDataAction['loading']) => void} [onLoadingChange] - 加载状态改变时的回调函数，可选参数
- * @property {(dataSource: any[], extra: any) => void} [onLoad] - 数据加载完成时的回调函数，可选参数
- * @property {(dataSource?: any) => void} [onDataSourceChange] - 数据源改变时的回调函数，可选参数
- * @property {any} postData - 发送到后端的数据，必须参数
- * @property {{current?: number; pageSize?: number; defaultCurrent?: number; defaultPageSize?: number;} | false} pageInfo - 分页信息，可选参数，false 表示不启用分页
- * @property {(pageInfo: PageInfo) => void} [onPageInfoChange] - 分页信息改变时的回调函数，可选参数
- * @property {any[]} [effects] - 依赖的其它 Hook 或其它变量，可选参数
- * @property {(e: Error) => void} [onRequestError] - 请求出错时的回调函数，可选参数
- * @property {boolean} manual - 是否手动触发请求，必须参数
- * @property {number} [debounceTime] - 延迟时间，可选参数，单位为毫秒
- * @property {number | ((dataSource: any[]) => number)} [polling] - 轮询时间，可选参数，单位为毫秒或一个返回时间的函数
- * @property {boolean} [revalidateOnFocus] - 是否在焦点回到页面时重新验证数据，可选参数
- */
-export type UseFetchProps = {
-  /**
-   * 数据源
-   * @type {any}
-   */
-  dataSource?: any;
-
-  /**
-   * 是否处于加载状态
-   * @type {UseFetchDataAction['loading']}
-   */
-  loading: UseFetchDataAction['loading'];
-
-  /**
-   * 加载状态改变时的回调函数
-   * @type {(loading: UseFetchDataAction['loading']) => void}
-   */
-  onLoadingChange?: (loading: UseFetchDataAction['loading']) => void;
-
-  /**
-   * 数据加载完成后的回调函数
-   * @type {(dataSource: any[], extra: any) => void}
-   */
-  onLoad?: (dataSource: any[], extra: any) => void;
-
-  /**
-   * 数据源变化时的回调函数
-   * @type {(dataSource?: any) => void}
-   */
-  onDataSourceChange?: (dataSource?: any) => void;
-
-  /**
-   * 请求时附带的数据
-   * @type {any}
-   */
-  postData: (dataSource: any[]) => any[];
+export type UseFetchProps<T = Record<string, unknown>> = {
+  dataSource?: readonly T[];
+  loading: UseFetchDataAction<T>['loading'];
+  onLoadingChange?: (loading: UseFetchDataAction<T>['loading']) => void;
+  onLoad?: (
+    dataSource: T[],
+    extra: Record<string, unknown> & { nextToken?: string },
+  ) => void;
+  onDataSourceChange?: (dataSource: T[]) => void;
+  postData?: (dataSource: T[]) => T[];
 
   /**
    * 分页信息
@@ -558,6 +608,7 @@ export type UseFetchProps = {
         pageSize?: number;
         defaultCurrent?: number;
         defaultPageSize?: number;
+        type?: 'offset' | 'cursor';
       }
     | false;
 
@@ -569,9 +620,9 @@ export type UseFetchProps = {
 
   /**
    * 请求相关的副作用
-   * @type {any[]}
+   * @type {unknown[]}
    */
-  effects?: any[];
+  effects?: unknown[];
 
   /**
    * 请求出错时的回调函数
@@ -593,9 +644,9 @@ export type UseFetchProps = {
 
   /**
    * 数据源轮询间隔时间或轮询触发条件
-   * @type {number | ((dataSource: any[]) => number)}
+   * @type {number | ((dataSource: T[]) => number)}
    */
-  polling?: number | ((dataSource: any[]) => number);
+  polling?: number | ((dataSource: T[]) => number);
 
   /**
    * 是否在页面获得焦点时重新验证数据

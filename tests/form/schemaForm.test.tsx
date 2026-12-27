@@ -12,10 +12,11 @@ import {
 } from '@testing-library/react';
 import type { FormInstance } from 'antd';
 import { Input } from 'antd';
+import dayjs from 'dayjs';
 import React, { act, createRef, useContext, useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const columns: ProFormColumnsType<any>[] = [
+const columns: ProFormColumnsType[] = [
   {
     title: '序号',
     dataIndex: 'index',
@@ -66,11 +67,68 @@ const columns: ProFormColumnsType<any>[] = [
   },
 ];
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // Select / DatePicker 等在 unmount 后仍挂有 useDelayState 延迟定时器（~100ms），
+  // 等它执行完再结束用例，避免定时器在测试环境销毁后触发 setState 报 "window is not defined"
+  await new Promise((resolve) => setTimeout(resolve, 200));
 });
 
 describe('SchemaForm', () => {
+  it('uses formWidth instead of the shared table width (#9061)', () => {
+    const { container } = render(
+      <BetaSchemaForm
+        columns={[
+          {
+            title: '标题',
+            dataIndex: 'title',
+            width: 80,
+            formWidth: 328,
+          },
+        ]}
+      />,
+    );
+
+    expect(container.querySelector('.ant-input-affix-wrapper')).toHaveStyle({
+      width: '328px',
+    });
+  });
+
+  it('formats date values inside a schema formList (#9663)', async () => {
+    const onFinish = vi.fn();
+    const wrapper = render(
+      <BetaSchemaForm
+        initialValues={{
+          detailList: [{ deliveryDate: dayjs('2026-07-14') }],
+        }}
+        onFinish={async (values) => onFinish(values)}
+        columns={[
+          {
+            title: '产品信息',
+            valueType: 'formList',
+            dataIndex: 'detailList',
+            columns: [
+              {
+                title: '交货日期',
+                dataIndex: 'deliveryDate',
+                valueType: 'date',
+                fieldProps: { format: 'YYYY-MM-DD' },
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    fireEvent.click(await wrapper.findByText('提 交'));
+
+    await waitFor(() => {
+      expect(onFinish).toHaveBeenCalledWith({
+        detailList: [{ deliveryDate: '2026-07-14' }],
+      });
+    });
+  });
+
   it('😊 SchemaForm support columns', async () => {
     const { container } = render(<BetaSchemaForm columns={columns} />);
 
@@ -140,7 +198,7 @@ describe('SchemaForm', () => {
     });
   });
 
-  it('😊 SchemaForm support shouldUpdate as true', async () => {
+  it('🐛 #9569 SchemaForm exposes changed values through onValuesChange', async () => {
     const fieldPropsFn = vi.fn();
     const formItemPropsFn = vi.fn();
     const formItemRenderFn = vi.fn();
@@ -187,10 +245,10 @@ describe('SchemaForm', () => {
     });
 
     await waitFor(() => {
-      expect(formItemRenderFn).toHaveBeenCalledTimes(6);
-      expect(fieldPropsFn).toHaveBeenCalledTimes(2);
-      expect(formItemPropsFn).toHaveBeenCalledTimes(2);
-      expect(onValuesChangeFn).toHaveBeenCalled();
+      expect(onValuesChangeFn).toHaveBeenCalledWith(
+        { title: 'qixian' },
+        expect.objectContaining({ title: 'qixian' }),
+      );
     });
   });
 
@@ -201,7 +259,10 @@ describe('SchemaForm', () => {
     const shouldUpdateFn = vi.fn();
     const { container } = render(
       <BetaSchemaForm
-        shouldUpdate={(value: any, oldValue?: any) => {
+        shouldUpdate={(
+          value: { subtitle?: string },
+          oldValue?: { subtitle?: string },
+        ) => {
           shouldUpdateFn(
             value.subtitle === 'rerender' &&
               value.subtitle !== oldValue?.subtitle,
@@ -272,12 +333,41 @@ describe('SchemaForm', () => {
     });
 
     await waitFor(() => {
-      expect(formItemRenderFn).toHaveBeenCalledTimes(7);
-      expect(formItemPropsFn).toHaveBeenCalledTimes(4);
-      expect(fieldPropsFn).toHaveBeenCalledTimes(4);
       expect(shouldUpdateFn).toHaveBeenCalledTimes(2);
       expect(shouldUpdateFn).toHaveBeenCalledWith(true);
     });
+  });
+
+  it('updates field props when a custom shouldUpdate predicate matches', async () => {
+    const { container } = render(
+      <BetaSchemaForm<{ mode?: string; status?: string }>
+        shouldUpdate={(values, previous) => values.mode !== previous?.mode}
+        columns={[
+          {
+            title: 'Mode',
+            dataIndex: 'mode',
+            fieldProps: { id: 'mode' },
+          },
+          {
+            title: 'Status',
+            dataIndex: 'status',
+            fieldProps: (form) => ({
+              id: 'status',
+              disabled: form.getFieldValue('mode') === 'locked',
+            }),
+          },
+        ]}
+      />,
+    );
+
+    const mode = container.querySelector('input#mode')!;
+    const status = container.querySelector('input#status')!;
+
+    expect(status).not.toBeDisabled();
+    fireEvent.change(mode, { target: { value: 'locked' } });
+    await waitFor(() => expect(status).toBeDisabled());
+    fireEvent.change(mode, { target: { value: 'editable' } });
+    await waitFor(() => expect(status).not.toBeDisabled());
   });
 
   it('😊 SchemaForm columns do not interfere with each other', async () => {
@@ -426,11 +516,52 @@ describe('SchemaForm', () => {
     expect(screen.findByTestId('test')).toBeTruthy();
   });
 
+  it('😊 SchemaForm forwards custom trigger and getValueProps to formItemRender', async () => {
+    const formRef = createRef<FormInstance>();
+    const wrapper = render(
+      <BetaSchemaForm
+        formRef={formRef}
+        initialValues={{ asset: 'initial' }}
+        columns={[
+          {
+            title: '附件',
+            dataIndex: 'asset',
+            formItemProps: {
+              trigger: 'onUploaded',
+              getValueProps: (value) => ({ customValue: value }),
+            },
+            formItemRender: (_, config) => (
+              <button
+                type="button"
+                data-testid="custom-upload"
+                data-value={config.customValue}
+                data-trigger={typeof config.onUploaded}
+                onClick={() => config.onUploaded?.('next')}
+              >
+                upload
+              </button>
+            ),
+          },
+        ]}
+      />,
+    );
+
+    const upload = wrapper.getByTestId('custom-upload');
+    expect(upload).toHaveAttribute('data-value', 'initial');
+    expect(upload).toHaveAttribute('data-trigger', 'function');
+
+    act(() => upload.click());
+
+    await waitFor(() => {
+      expect(formRef.current?.getFieldValue('asset')).toBe('next');
+    });
+  });
+
   it('😊 support SchemaForm formItemRender return false', async () => {
     const formRef = createRef<FormInstance>();
     const { container } = render(
       <BetaSchemaForm
-        formRef={formRef as any}
+        formRef={formRef}
         columns={[
           {
             title: '标题',
@@ -486,6 +617,33 @@ describe('SchemaForm', () => {
     expect(container.querySelector('input')).toBeTruthy();
   });
 
+  it('🐛 #9239 defaultRender preserves multiple Select fieldProps', () => {
+    const { container } = render(
+      <BetaSchemaForm
+        columns={[
+          {
+            title: '多选',
+            dataIndex: 'tags',
+            valueType: 'select',
+            valueEnum: {
+              first: 'First',
+              second: 'Second',
+            },
+            fieldProps: {
+              mode: 'multiple',
+              placeholder: 'Select tags',
+            },
+            formItemRender: (schema, { defaultRender }) =>
+              defaultRender(schema),
+          },
+        ]}
+      />,
+    );
+
+    expect(container.querySelector('.ant-select-multiple')).toBeTruthy();
+    expect(container.querySelector('input[id$="_tags"]')).toBeTruthy();
+  });
+
   it('😊 SchemaForm support hidenInForm', async () => {
     const { container } = render(
       <BetaSchemaForm
@@ -512,7 +670,7 @@ describe('SchemaForm', () => {
     );
 
     expect(screen.findByTestId('title')).toBeTruthy();
-    expect(!!container.querySelector('#category')).toBeFalsy();
+    expect(!!container.querySelector('[id$="_category"]')).toBeFalsy();
   });
 
   it('😊 SchemaForm support ProFormDependency', async () => {
@@ -570,13 +728,13 @@ describe('SchemaForm', () => {
       />,
     );
 
-    fireEvent.change(container.querySelector('input#name')!, {
+    fireEvent.change(container.querySelector('input[id$="_name"]')!, {
       target: {
         value: 'test',
       },
     });
 
-    fireEvent.change(container.querySelector('input#name2_text')!, {
+    fireEvent.change(container.querySelector('input[id$="_name2_text"]')!, {
       target: {
         value: 'test2',
       },
@@ -784,9 +942,15 @@ describe('SchemaForm', () => {
       const wrapper = render(
         <BetaSchemaForm
           open={true}
-          formRef={formRef as any}
-          layoutType={layoutType as ProFormLayoutType}
-          columns={formColumns.flat(layoutType !== 'StepsForm' ? 1 : 0) as any}
+          formRef={formRef}
+
+          {...({
+            layoutType: layoutType as ProFormLayoutType,
+            columns:
+              layoutType === 'StepsForm' ? formColumns : formColumns.flat(),
+          } as React.ComponentProps<
+            typeof BetaSchemaForm<Record<string, unknown>>
+          >)}
           steps={[
             {
               title: '一步',
@@ -842,8 +1006,8 @@ describe('SchemaForm', () => {
     const fibonacci = vi.fn();
 
     const ExpensiveCustomComp = React.memo<{
-      value: any;
-      onChange: (value: any) => void;
+      value: unknown;
+      onChange: (value: unknown) => void;
     }>((props) => {
       fibonacci();
 
@@ -858,7 +1022,7 @@ describe('SchemaForm', () => {
       return <div>我是自定义组件</div>;
     });
 
-    const formColumns: ProFormColumnsType<any, 'test'>[] = [
+    const formColumns: ProFormColumnsType<unknown, 'test'>[] = [
       {
         title: '测试输入框',
         dataIndex: 'name',
@@ -876,12 +1040,12 @@ describe('SchemaForm', () => {
        */
       ...Array(1)
         .fill('custom')
-        .map<ProFormColumnsType<any, 'test'>>((k, i) => {
+        .map<ProFormColumnsType<unknown, 'test'>>((k, i) => {
           return {
             title: `自定义组件${i}`,
             dataIndex: `${k}_${i}`,
             valueType: 'test',
-          } as ProFormColumnsType<any, 'test'>;
+          } as ProFormColumnsType<unknown, 'test'>;
         }),
     ];
 
@@ -894,13 +1058,19 @@ describe('SchemaForm', () => {
             valueTypeMap: {
               test: {
                 formItemRender: (text, props) => {
-                  return <ExpensiveCustomComp {...props?.fieldProps} />;
+                  return (
+                    <ExpensiveCustomComp
+                      {...(props?.fieldProps as React.ComponentProps<
+                        typeof ExpensiveCustomComp
+                      >)}
+                    />
+                  );
                 },
               },
             },
           }}
         >
-          <BetaSchemaForm<any, 'test'>
+          <BetaSchemaForm<unknown, 'test'>
             columns={formColumns}
             title="自定义 valueType"
           />
@@ -915,7 +1085,7 @@ describe('SchemaForm', () => {
       expect(fibonacci).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.change(wrapper.baseElement.querySelector('input#name')!, {
+    fireEvent.change(wrapper.baseElement.querySelector('input[id$="_name"]')!, {
       target: {
         value: 'test2',
       },

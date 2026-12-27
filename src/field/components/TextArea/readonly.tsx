@@ -2,7 +2,7 @@ import { omit } from '@rc-component/util';
 import { ConfigProvider } from 'antd';
 import { clsx } from 'clsx';
 import React, { useContext } from 'react';
-import { useStyle } from '../../../utils';
+import { useStyle } from '../../../provider/useStyle';
 import type { ProFieldFC } from '../../types';
 
 /**
@@ -10,9 +10,12 @@ import type { ProFieldFC } from '../../types';
  *
  * @param
  */
-const FieldTextAreaReadonly: ProFieldFC<{
-  text: string;
-}> = ({ text, fieldProps }, ref) => {
+const FieldTextAreaReadonly: ProFieldFC<
+  {
+    text: string;
+  },
+  import('antd/es/input').TextAreaProps
+> = ({ text, fieldProps }, ref) => {
   const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
   const readonlyClassName = getPrefixCls('pro-field-readonly');
   const compClassName = `${readonlyClassName}-textarea`;
@@ -23,16 +26,23 @@ const FieldTextAreaReadonly: ProFieldFC<{
         display: 'inline-block',
         lineHeight: '1.5715',
         maxWidth: '100%',
+        overflowWrap: 'anywhere',
         whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word',
       },
     };
   });
 
   return wrapSSR(
     <span
-      ref={ref}
+      ref={ref as React.Ref<HTMLSpanElement>}
       className={clsx(hashId, readonlyClassName, compClassName)}
-      {...omit(fieldProps, ['autoSize', 'classNames', 'styles'])}
+      {...omit(fieldProps ?? {}, [
+        'autoSize',
+        'classNames',
+        'showCount',
+        'styles',
+      ])}
     >
       {text ?? '-'}
     </span>,

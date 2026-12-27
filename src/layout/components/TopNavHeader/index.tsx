@@ -1,11 +1,14 @@
 import { ConfigProvider } from 'antd';
 import { clsx } from 'clsx';
 import React, { useContext, useMemo, useRef } from 'react';
+import { ProProvider } from '../../../provider';
+
 import { AppsLogoComponents } from '../AppsLogoComponents';
 import type { GlobalHeaderProps } from '../GlobalHeader';
 import { ActionsContent } from '../GlobalHeader/ActionsContent';
 import { BaseMenu } from '../SiderMenu/BaseMenu';
 import type {
+  HeaderRenderKey,
   PrivateSiderMenuProps,
   SiderMenuProps,
 } from '../SiderMenu/SiderMenu';
@@ -15,6 +18,15 @@ import { useStyle } from './style';
 export type TopNavHeaderProps = SiderMenuProps &
   GlobalHeaderProps &
   PrivateSiderMenuProps;
+
+export const getTopNavMenuPopupBg = (token: {
+  colorBgElevated?: string;
+  layout?: {
+    header?: {
+      colorBgMenuElevated?: string;
+    };
+  };
+}) => token.layout?.header?.colorBgMenuElevated || token.colorBgElevated;
 
 const TopNavHeader: React.FC<TopNavHeaderProps> = (
   props: TopNavHeaderProps,
@@ -28,36 +40,104 @@ const TopNavHeader: React.FC<TopNavHeaderProps> = (
     headerContentRender,
     layout,
     actionsRender,
-    avatarProps,
-    actionsPlacement,
   } = props;
-  const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
+  const { getPrefixCls, theme, menu } = useContext(
+    ConfigProvider.ConfigContext,
+  );
+  const { dark, token } = useContext(ProProvider);
+
   const prefixCls = `${props.prefixCls || getPrefixCls('pro')}-top-nav-header`;
+  const layoutPrefixCls = props.prefixCls || getPrefixCls('pro');
 
-  const { hashId } = useStyle(prefixCls);
+  const { wrapSSR, hashId } = useStyle(prefixCls);
+  let renderKey: HeaderRenderKey | undefined = undefined;
+  if (props.menuHeaderRender !== undefined) {
+    renderKey = 'menuHeaderRender';
+  } else if (layout === 'mix' || layout === 'top') {
+    renderKey = 'headerTitleRender';
+  }
+  const headerDom = renderLogoAndTitle(
+    { ...props, collapsed: false },
+    renderKey,
+  );
+  const menuPopupBg = getTopNavMenuPopupBg(token);
 
-  const headerDom =
-    props.menuHeaderRender === false
-      ? null
-      : renderLogoAndTitle({ ...props, collapsed: false }, 'headerTitleRender');
-  const hasActionsContent =
-    actionsPlacement !== 'sider' && (actionsRender || avatarProps);
   const contentDom = useMemo(() => {
     const defaultDom = (
       <ConfigProvider
+        menu={{
+          ...menu,
+          styles: (info) => {
+            const styles =
+              typeof menu?.styles === 'function'
+                ? menu.styles(info)
+                : menu?.styles;
+            return {
+              ...styles,
+              subMenu: {
+                ...styles?.subMenu,
+                list: {
+                  backgroundColor: menuPopupBg,
+                  ...styles?.subMenu?.list,
+                },
+              },
+            };
+          },
+        }}
         theme={{
           components: {
             Layout: {
               headerBg: 'transparent',
               bodyBg: 'transparent',
             },
+            Menu: {
+              itemBg: token.layout?.header?.colorBgHeader || 'transparent',
+              subMenuItemBg:
+                token.layout?.header?.colorBgHeader || 'transparent',
+              itemBorderRadius: token.borderRadius,
+              itemSelectedBg:
+                token.layout?.header?.colorBgMenuItemSelected ||
+                token?.colorBgTextHover,
+              horizontalItemSelectedBg:
+                token.layout?.header?.colorBgMenuItemSelected ||
+                token?.colorBgTextHover,
+              activeBarWidth: 0,
+              activeBarHeight: 0,
+              activeBarBorderWidth: 0,
+              itemColor:
+                token.layout?.header?.colorTextMenu ||
+                token?.colorTextSecondary,
+              horizontalItemHoverColor:
+                token.layout?.header?.colorTextMenuActive || token?.colorText,
+              horizontalItemSelectedColor:
+                token.layout?.header?.colorTextMenuSelected ||
+                token?.colorTextBase,
+              horizontalItemBorderRadius: 4,
+              itemHoverColor:
+                token.layout?.header?.colorTextMenuActive ||
+                'rgba(0, 0, 0, 0.85)',
+              horizontalItemHoverBg:
+                token.layout?.header?.colorBgMenuItemHover ||
+                'rgba(0, 0, 0, 0.04)',
+              itemSelectedColor:
+                token.layout?.header?.colorTextMenuSelected ||
+                'rgba(0, 0, 0, 1)',
+              popupBg: menuPopupBg,
+              darkSubMenuItemBg: 'transparent',
+              darkPopupBg: menuPopupBg,
+            },
+          },
+          token: {
+            colorBgElevated: menuPopupBg,
           },
         }}
       >
         <BaseMenu
+          theme={dark ? 'dark' : 'light'}
           {...props}
+          prefixCls={layoutPrefixCls}
           className={clsx(`${prefixCls}-base-menu`, hashId)}
-          data-testid="pro-layout-top-nav-header-base-menu"
+          {...props.menuProps}
           style={{
             width: '100%',
             ...props.menuProps?.style,
@@ -73,9 +153,29 @@ const TopNavHeader: React.FC<TopNavHeaderProps> = (
       return headerContentRender(props, defaultDom);
     }
     return defaultDom;
-  }, [props, prefixCls, hashId, headerContentRender]);
+  }, [
+    token.layout?.header?.colorBgHeader,
+    token.layout?.header?.colorBgMenuItemSelected,
+    token.layout?.header?.colorBgMenuItemHover,
+    token.layout?.header?.colorTextMenu,
+    token.layout?.header?.colorTextMenuActive,
+    token.layout?.header?.colorTextMenuSelected,
+    token.borderRadius,
+    token?.colorBgTextHover,
+    token?.colorTextSecondary,
+    token?.colorText,
+    token?.colorTextBase,
+    menuPopupBg,
+    menu,
+    dark,
+    props,
+    prefixCls,
+    layoutPrefixCls,
+    hashId,
+    headerContentRender,
+  ]);
 
-  return (
+  return wrapSSR(
     <div
       className={clsx(prefixCls, hashId, propsClassName, {
         [`${prefixCls}-light`]: true,
@@ -88,42 +188,38 @@ const TopNavHeader: React.FC<TopNavHeaderProps> = (
         className={clsx(`${prefixCls}-main`, hashId, {
           [`${prefixCls}-wide`]: contentWidth === 'Fixed' && layout === 'top',
         })}
-        data-testid="pro-layout-top-nav-header-main"
       >
         {headerDom && (
           <div
             className={clsx(`${prefixCls}-main-left ${hashId}`)}
             onClick={onMenuHeaderClick}
-            data-testid="pro-layout-top-nav-header-main-left"
           >
-            <AppsLogoComponents {...props} />
+            <AppsLogoComponents {...props} prefixCls={layoutPrefixCls} />
             <div
               className={clsx(`${prefixCls}-logo`, hashId)}
               key="logo"
               id="logo"
-              data-testid="pro-layout-top-nav-header-logo"
             >
               {headerDom}
             </div>
           </div>
         )}
         <div
-          style={{ flex: 1 }}
+          style={{
+            flex: 1,
+            lineHeight: theme?.zeroRuntime
+              ? `${Math.max((token.layout?.header?.heightLayoutHeader || 56) - 12, 40)}px`
+              : undefined,
+          }}
           className={clsx(`${prefixCls}-menu`, hashId)}
-          data-testid="pro-layout-top-nav-header-menu"
         >
           {contentDom}
         </div>
-        {hasActionsContent && (
-          <div
-            data-testid="pro-layout-top-nav-header-actions"
-            style={{ height: '100%' }}
-          >
-            <ActionsContent {...props} prefixCls={prefixCls} />
-          </div>
+        {(actionsRender || props.avatarProps) && (
+          <ActionsContent {...props} prefixCls={prefixCls} />
         )}
       </div>
-    </div>
+    </div>,
   );
 };
 

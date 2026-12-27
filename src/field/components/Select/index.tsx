@@ -1,32 +1,46 @@
 ﻿import { useControlledState } from '@rc-component/util';
-import type { GetRef, SelectProps } from 'antd';
+import type { GetRef } from 'antd';
 import { ConfigProvider, Select } from 'antd';
 import React, { useImperativeHandle, useMemo, useRef, useState } from 'react';
 import useSWR from 'swr';
-import { useIntl } from '../../../provider';
-import {
-  nanoid,
-  objectToMap,
+import { useDebounceValue } from '../../../utils/hooks/useDebounceValue';
+import { useDeepCompareEffect } from '../../../utils/hooks/useDeepCompareEffect';
+import useDeepCompareMemo from '../../../utils/hooks/useDeepCompareMemo';
+import { useRefFunction } from '../../../utils/hooks/useRefFunction';
+import { nanoid } from '../../../utils/nanoid';
+import { objectToMap } from '../../../utils/proFieldParsingText';
+import type {
   ProFieldValueEnumType,
   RequestOptionsType,
-  useDebounceValue,
-  useDeepCompareEffect,
-  useDeepCompareMemo,
-  useRefFunction,
-} from '../../../utils';
+} from '../../../utils/typing';
 import {
   isProFieldEditOrUpdateMode,
   isProFieldReadMode,
 } from '../../internal/fieldMode';
-import type { ProFieldFC } from '../../types';
+import { useFieldIntl as useIntl } from '../../internal/useFieldIntl';
+import { proFieldParsingValueEnumToArray } from '../../internal/valueEnumToArray';
 import { FieldSelectLightEdit } from './FieldSelectLightEdit';
 import { FieldSelectRead } from './FieldSelectRead';
 import { FieldSelectSearchEdit } from './FieldSelectSearchEdit';
-import type { FieldSelectProps } from './types';
+import type { FieldSelectProps, SelectFieldProps } from './types';
 
 export type { FieldSelectProps };
 
-type SelectOptionType = Partial<RequestOptionsType>[];
+// Cascader accepts null in static options. The shared request contract and
+// Select continue to use non-null values.
+type FetchOption = {
+  label?: React.ReactNode;
+  value?: string | number | boolean | null;
+  children?: FetchOption[];
+  options?: FetchOption[];
+};
+type FetchResult<T> = [boolean, T[], (keyWord?: string) => void, () => void];
+
+function getOptionChildren({ children, options }: FetchOption) {
+  // fieldNames.children can point at the same array as options.
+  if (!children || children === options) return options ?? [];
+  return options ? [...children, ...options] : children;
+}
 
 /**
  * 递归筛选 item
@@ -35,16 +49,7 @@ type SelectOptionType = Partial<RequestOptionsType>[];
  * @param keyWords
  * @returns
  */
-function filerByItem(
-  item: {
-    label: string;
-    value: string;
-    optionType: string;
-    children: any[];
-    options: any[];
-  },
-  keyWords?: string,
-) {
+function filterByItem(item: FetchOption, keyWords?: string): boolean {
   if (!keyWords) return true;
   if (
     item?.label?.toString().toLowerCase().includes(keyWords.toLowerCase()) ||
@@ -52,15 +57,7 @@ function filerByItem(
   ) {
     return true;
   }
-  if (item.children || item.options) {
-    const findItem = [...(item.children || []), item.options || []].find(
-      (mapItem) => {
-        return filerByItem(mapItem, keyWords);
-      },
-    );
-    if (findItem) return true;
-  }
-  return false;
+  return getOptionChildren(item).some((child) => filterByItem(child, keyWords));
 }
 
 /**
@@ -68,56 +65,40 @@ function filerByItem(
  *
  * @param valueEnumParams
  */
-export const proFieldParsingValueEnumToArray = (
-  valueEnumParams: ProFieldValueEnumType,
-): SelectOptionType => {
-  const enumArray: Partial<
-    RequestOptionsType & {
-      text: string;
-      /** 是否禁用 */
-      disabled?: boolean;
-    }
-  >[] = [];
-  const valueEnum = objectToMap(valueEnumParams);
+export { proFieldParsingValueEnumToArray };
 
-  valueEnum.forEach((_, key) => {
-    const value = (valueEnum.get(key) || valueEnum.get(`${key}`)) as {
-      text: string;
-      disabled?: boolean;
-    };
-
-    if (!value) {
-      return;
-    }
-
-    if (typeof value === 'object' && value?.text) {
-      enumArray.push({
-        text: value?.text as unknown as string,
-        value: key,
-        label: value?.text as unknown as string,
-        disabled: value.disabled,
-      });
-      return;
-    }
-    enumArray.push({
-      text: value as unknown as string,
-      value: key,
-    });
-  });
-  return enumArray;
+type FetchProps<T> = FieldSelectProps<{
+  options?: T[];
+  treeData?: T[];
+  fieldNames?: { children?: string; label?: string; value?: string };
+  searchValue?: string;
+  showSearch?: boolean | object;
+  filterOption?: unknown;
+  debounceTime?: number;
+}> & {
+  proFieldKey?: React.Key;
+  defaultKeyWords?: string;
+  cacheForSwr?: boolean;
 };
-
-export const useFieldFetchData = (
-  props: FieldSelectProps & {
-    proFieldKey?: React.Key;
-    defaultKeyWords?: string;
-    cacheForSwr?: boolean;
-  },
-): [boolean, SelectOptionType, (keyWord?: string) => void, () => void] => {
+export function useFieldFetchData(
+  props: FetchProps<RequestOptionsType>,
+): FetchResult<RequestOptionsType>;
+export function useFieldFetchData(
+  props: FetchProps<FetchOption>,
+): FetchResult<FetchOption>;
+export function useFieldFetchData(
+  props: FetchProps<FetchOption>,
+): FetchResult<FetchOption> {
   const { cacheForSwr, fieldProps } = props;
+  const initialControlledSearchValue =
+    typeof fieldProps?.showSearch === 'object' &&
+    'searchValue' in fieldProps.showSearch &&
+    typeof fieldProps.showSearch.searchValue === 'string'
+      ? fieldProps.showSearch.searchValue
+      : fieldProps?.searchValue;
 
   const [keyWords, setKeyWords] = useState<string | undefined>(
-    props.defaultKeyWords,
+    initialControlledSearchValue ?? props.defaultKeyWords,
   );
   /** Key 是用来缓存请求的，如果不在是有问题 */
   const [cacheKey] = useState(() => {
@@ -138,7 +119,7 @@ export const useFieldFetchData = (
         ({ value, text, ...rest }) => ({
           label: text,
           value,
-          key: value,
+          key: value ?? undefined,
           ...rest,
         }),
       );
@@ -158,13 +139,18 @@ export const useFieldFetchData = (
       const length = _options.length;
       let i = 0;
       while (i < length) {
-        const cur = _options[i++];
-        if (cur[children] || cur[label] || cur[value]) {
-          cur[type] =
-            cur[
-              type === 'children' ? children : type === 'label' ? label : value
-            ];
-          traverseFieldKey(cur[children], type);
+        const cur = _options[i++] as Record<string, unknown>;
+        const source =
+          type === 'children' ? children : type === 'label' ? label : value;
+        if (
+          source &&
+          ((children && cur[children]) ||
+            (label && cur[label]) ||
+            (value && cur[value]))
+        ) {
+          cur[type] = cur[source];
+          const nested = children && cur[children];
+          if (Array.isArray(nested)) traverseFieldKey(nested, type);
         }
       }
     };
@@ -175,7 +161,7 @@ export const useFieldFetchData = (
     return data;
   }, [fieldProps]);
 
-  const [options, setOptions] = useControlledState<SelectOptionType>(
+  const [options, setOptions] = useControlledState<FetchOption[]>(
     () => (props.valueEnum ? getOptionsFormValueEnum(props.valueEnum) : []),
     defaultOptions,
   );
@@ -234,11 +220,8 @@ export const useFieldFetchData = (
         };
       }
       if (item.children || item.options) {
-        const childrenOptions = [
-          ...(item.children || []),
-          ...(item.options || []),
-        ].filter((mapItem) => {
-          return filerByItem(mapItem, keyWords);
+        const childrenOptions = getOptionChildren(item).filter((mapItem) => {
+          return filterByItem(mapItem, keyWords);
         });
         return {
           ...item,
@@ -257,7 +240,7 @@ export const useFieldFetchData = (
       return opt?.filter((item) => {
         if (!item) return false;
         if (!keyWords) return true;
-        return filerByItem(item as any, keyWords);
+        return filterByItem(item, keyWords);
       });
     }
 
@@ -266,7 +249,7 @@ export const useFieldFetchData = (
 
   return [
     isValidating,
-    props.request ? (data as SelectOptionType) : resOptions,
+    props.request ? (data as FetchOption[]) : resOptions,
     (fetchKeyWords?: string) => {
       setKeyWords(fetchKeyWords);
     },
@@ -275,16 +258,17 @@ export const useFieldFetchData = (
       setLocaleData([], false);
     },
   ];
-};
+}
 
 /**
  * 可以根据 valueEnum 来进行类型的设置
  *
  * @param
  */
-const FieldSelect: ProFieldFC<
-  FieldSelectProps & Pick<SelectProps, 'fieldNames' | 'style' | 'className'>
-> = (props, ref) => {
+const FieldSelect: React.ForwardRefRenderFunction<unknown, SelectFieldProps> = (
+  props,
+  ref,
+) => {
   const {
     mode,
     valueEnum,
@@ -304,7 +288,7 @@ const FieldSelect: ProFieldFC<
 
   const inputRef = useRef<GetRef<typeof Select>>(null);
   const intl = useIntl();
-  const { fieldNames } = fieldProps;
+  const { fieldNames } = fieldProps ?? {};
 
   const [loading, options, fetchData, resetData] = useFieldFetchData(props);
   const { componentSize: componentSizeFromConfig } =
@@ -312,6 +296,7 @@ const FieldSelect: ProFieldFC<
       componentSize: undefined,
     };
   const componentSize = componentSizeFromConfig ?? 'middle';
+  const { select } = React.useContext(ConfigProvider.ConfigContext);
   useImperativeHandle(
     ref,
     () => ({
@@ -339,9 +324,10 @@ const FieldSelect: ProFieldFC<
       const length = _options.length;
       let i = 0;
       while (i < length) {
-        const cur = _options[i++];
+        const cur = _options[i++] as Record<string, unknown>;
         valuesMap.set(cur[valuePropsName], cur[labelPropsName]);
-        traverseOptions(cur[optionsPropsName]);
+        const nested = cur[optionsPropsName];
+        if (Array.isArray(nested)) traverseOptions(nested);
       }
       return valuesMap;
     };
@@ -366,7 +352,6 @@ const FieldSelect: ProFieldFC<
     const sharedEditProps = {
       mode,
       formItemRender,
-      fieldProps,
       id,
       label,
       variant,
@@ -377,6 +362,10 @@ const FieldSelect: ProFieldFC<
       resetData,
       inputRef,
       ...props,
+      fieldProps:
+        select?.allowClear === undefined || fieldProps?.allowClear !== undefined
+          ? fieldProps
+          : { ...fieldProps, allowClear: select.allowClear },
     };
     if (light) {
       return (

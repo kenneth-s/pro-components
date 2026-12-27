@@ -2,7 +2,8 @@ import { DatePicker } from 'antd';
 import dayjs from 'dayjs';
 import React from 'react';
 import type { IntlType } from '../../../provider';
-import { FieldLabel, parseValueToDay } from '../../../utils';
+import { FieldLabel } from '../../../utils/components/FieldLabel';
+import { parseValueToDay } from '../../../utils/parseValueToMoment';
 import type { ProFieldFC, ProFieldLightProps } from '../../types';
 
 type Props = Parameters<
@@ -13,7 +14,10 @@ type Props = Parameters<
       showTime?: boolean;
       variant?: 'outlined' | 'borderless' | 'filled' | 'underlined';
       picker?: 'time' | 'date' | 'week' | 'month' | 'quarter' | 'year';
-    } & ProFieldLightProps
+    } & ProFieldLightProps,
+    Omit<import('antd').DatePickerProps, 'value'> & {
+      value?: import('antd').DatePickerProps['value'] | string;
+    }
   >
 >[0] & {
   format: string;
@@ -36,14 +40,16 @@ export function FieldDatePickerLightEdit(
     fieldProps,
     picker,
     lightLabel,
+    popoverOpen,
     variant,
     open,
     setOpen,
   } = props;
 
-  const { disabled, value } = fieldProps;
+  const { disabled, value } = fieldProps ?? {};
 
-  const dayValue = parseValueToDay(value) as dayjs.Dayjs;
+  /** #8863:字符串值按 format 解析,避免非 ISO 格式(如 '23/3/2024')解析失败 */
+  const dayValue = parseValueToDay(value, format) as dayjs.Dayjs;
 
   const handleLabelClick = () => {
     if (disabled) return;
@@ -64,12 +70,16 @@ export function FieldDatePickerLightEdit(
       }
       disabled={disabled}
       value={
-        dayValue || open ? (
+        dayValue || open || popoverOpen ? (
           <DatePicker
             picker={picker}
             showTime={showTime}
             format={format}
-            ref={ref as React.Ref<any>}
+            ref={
+              ref as React.Ref<
+                React.ComponentRef<typeof import('antd').DatePicker>
+              >
+            }
             {...fieldProps}
             variant={variant ?? fieldProps?.variant}
             value={dayValue}
@@ -82,14 +92,14 @@ export function FieldDatePickerLightEdit(
         ) : undefined
       }
       allowClear={false}
-      downIcon={dayValue || open ? false : undefined}
+      downIcon={dayValue || open || popoverOpen ? false : undefined}
       variant={variant}
       ref={lightLabel}
     />
   );
 
   if (formItemRender) {
-    return formItemRender(text, { mode, ...fieldProps }, dom);
+    return formItemRender(text, { ...fieldProps, mode }, dom);
   }
   return dom;
 }

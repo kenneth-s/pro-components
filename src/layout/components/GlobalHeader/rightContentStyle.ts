@@ -1,5 +1,5 @@
-import type { GenerateStyle, ProAliasToken } from '../../../provider';
-import { useStyle as useAntdStyle } from '../../../utils';
+﻿import type { GenerateStyle, ProAliasToken } from '../../../provider';
+import { useStyle as useAntdStyle } from '../../../provider/useStyle';
 
 export interface ProToken extends ProAliasToken {
   componentCls: string;
@@ -55,10 +55,6 @@ const genTopNavHeaderStyle: GenerateStyle<ProToken> = (token) => {
               backgroundColor:
                 token.layout?.header?.colorBgRightActionsItemHover,
             },
-          },
-          '@media (max-width: 768px)': {
-            paddingInlineStart: 0,
-            paddingInlineEnd: 0,
           },
         },
       },

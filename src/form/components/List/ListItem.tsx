@@ -6,23 +6,24 @@ import {
   LoadingOutlined,
 } from '@ant-design/icons';
 import { set, toArray } from '@rc-component/util';
-import type { ButtonProps, FormInstance } from 'antd';
-import { ConfigProvider, Tooltip } from 'antd';
 import type {
+  ButtonProps,
+  FormInstance,
   FormListFieldData,
   FormListOperation,
-  FormListProps,
-} from 'antd/lib/form/FormList';
+} from 'antd';
+import { ConfigProvider, Tooltip } from 'antd';
 import { clsx } from 'clsx';
 import type { CSSProperties, ReactNode } from 'react';
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { FormListContext } from '.';
 import { ProProvider } from '../../../provider';
 import { SearchTransformKeyFn } from '../../../utils';
+import type { FormListProps } from '../../../utils/antdTypes';
 import { EditOrReadOnlyContext } from '../../BaseForm/EditOrReadOnlyContext';
 import { useGridHelpers } from '../../helpers';
+import { FormListContext } from './FormListContext';
 
-export type ChildrenItemFunction = (
+export type ChildrenItemFunction<T = Record<string, unknown>> = (
   /**
    * @name 当前行的meta信息
    * @example {name: number; key: number}
@@ -46,13 +47,13 @@ export type ChildrenItemFunction = (
      * @name 获取当前行的数据
      * @example getCurrentRowData -> {id:"xxx",name:'123',age:18}
      */
-    getCurrentRowData: () => any;
+    getCurrentRowData: () => T;
     /**
      * @name 设置当前行的数据
      * @example {id:"123",name:'123'} -> setCurrentRowData({name:'xxx'}) -> {id:"123",name:'123'}
      * @example {id:"123",name:'123'} -> setCurrentRowData({name:undefined}) -> {id:"123"}
      */
-    setCurrentRowData: (data: any) => void;
+    setCurrentRowData: (data: Partial<T>) => void;
   },
   /**
    * 透传总行数
@@ -65,7 +66,10 @@ export type IconConfig = {
    * 新的icon的组件，我们会将其实例化
    * Icon: ()=> <div/>
    */
-  Icon?: React.FC<any>;
+  Icon?: React.ComponentType<{
+    className?: string;
+    onClick?: React.MouseEventHandler<HTMLSpanElement>;
+  }>;
   /**
    * tooltip 的提示文案
    */
@@ -89,7 +93,7 @@ export type FormListListListMete = {
   fields: FormListFieldData[];
   index: number;
   operation: FormListOperation;
-  record: Record<string, any>;
+  record: Record<string, unknown>;
   meta: {
     errors: React.ReactNode[];
   };
@@ -114,7 +118,7 @@ export type FormListActionGuard = {
   ) => boolean | Promise<boolean>;
 };
 
-export type ProFromListCommonProps = {
+export type ProFromListCommonProps<T = Record<string, unknown>> = {
   /**
    * @name 提交时转化值，一般用于将值转化为提交的数据
    * @param value 字段的值
@@ -187,7 +191,7 @@ export type ProFromListCommonProps = {
    * @example 每次生成新的数据都会生成 id
    * creatorRecord={()=>{ id: crypto.randomUUID()}}
    */
-  creatorRecord?: Record<string, any> | (() => Record<string, any>);
+  creatorRecord?: Partial<T> | (() => Partial<T>);
 
   /**
    * @name 自定义操作按钮
@@ -264,44 +268,47 @@ export type ProFromListCommonProps = {
   containerStyle?: CSSProperties;
 };
 
-export type ProFormListItemProps = ProFromListCommonProps & {
-  formInstance: FormInstance;
-  action: FormListOperation;
-  actionGuard?: FormListActionGuard;
-  prefixCls: string;
-  fields: FormListFieldData[];
-  meta: {
-    errors: ReactNode[];
-  };
-  name: FormListProps['name'];
-  originName: FormListProps['name'];
-  fieldExtraRender?: (
-    fieldAction: FormListOperation,
+export type ProFormListItemProps<T = Record<string, unknown>> =
+  ProFromListCommonProps<T> & {
+    formInstance: FormInstance;
+    action: FormListOperation;
+    actionGuard?: FormListActionGuard;
+    /** 同步 actionGuard 包装后的 action,供外层 actionRef 使用(#8939) */
+    guardedActionRef?: React.MutableRefObject<FormListOperation | undefined>;
+    prefixCls: string;
+    fields: FormListFieldData[];
     meta: {
-      errors?: React.ReactNode[];
-      warnings?: React.ReactNode[];
-    },
-  ) => React.ReactNode;
-  /** 列表当前条目数量 */
-  count: number;
+      errors: ReactNode[];
+    };
+    name: FormListProps['name'];
+    originName: FormListProps['name'];
+    fieldExtraRender?: (
+      fieldAction: FormListOperation,
+      meta: {
+        errors?: React.ReactNode[];
+        warnings?: React.ReactNode[];
+      },
+    ) => React.ReactNode;
+    /** 列表当前条目数量 */
+    count: number;
 
-  children?: ReactNode | ChildrenItemFunction;
-  /**
-   * 数据新增成功回调
-   */
-  onAfterAdd?: (
-    ...params: [...Parameters<FormListOperation['add']>, number]
-  ) => void;
-  /**
-   * 数据移除成功回调
-   */
-  onAfterRemove?: (
-    ...params: [...Parameters<FormListOperation['remove']>, number]
-  ) => void;
+    children?: ReactNode | ChildrenItemFunction<T>;
+    /**
+     * 数据新增成功回调
+     */
+    onAfterAdd?: (
+      ...params: [...Parameters<FormListOperation['add']>, number]
+    ) => void;
+    /**
+     * 数据移除成功回调
+     */
+    onAfterRemove?: (
+      ...params: [...Parameters<FormListOperation['remove']>, number]
+    ) => void;
 
-  /** 是否只读模式 */
-  readonly: boolean;
-};
+    /** 是否只读模式 */
+    readonly: boolean;
+  };
 
 /**
  * 统一渲染一个带 Tooltip 的操作 icon，内置 loading 状态。
@@ -310,6 +317,7 @@ export type ProFormListItemProps = ProFromListCommonProps & {
  * 这是一个纯渲染辅助函数（不含任何 hook），可以在条件分支中安全调用。
  */
 function renderActionIcon({
+  key,
   iconProps,
   defaultIcon: DefaultIcon,
   actionClassName,
@@ -319,8 +327,12 @@ function renderActionIcon({
   hidden = false,
   onClick,
 }: {
+  key: string;
   iconProps: IconConfig | false | undefined;
-  defaultIcon: React.FC<any>;
+  defaultIcon: React.ComponentType<{
+    className?: string;
+    onClick?: React.MouseEventHandler<HTMLSpanElement>;
+  }>;
   actionClassName: string;
   prefixCls: string;
   hashId?: string;
@@ -332,7 +344,7 @@ function renderActionIcon({
   if (iconProps === false || hidden) return null;
   const { Icon = DefaultIcon, tooltipText } = (iconProps as IconConfig) ?? {};
   return (
-    <Tooltip title={tooltipText}>
+    <Tooltip title={tooltipText} key={key}>
       {loading ? (
         <LoadingOutlined />
       ) : (
@@ -345,14 +357,14 @@ function renderActionIcon({
   );
 }
 
-const ProFormListItem: React.FC<
-  ProFormListItemProps & {
+const ProFormListItem = <T,>(
+  props: ProFormListItemProps<T> & {
     field: FormListFieldData;
     index: number;
-  }
-> = (props) => {
+  },
+) => {
   const {
-    creatorButtonProps,
+    creatorButtonProps: _creatorButtonProps,
     deleteIconProps,
     copyIconProps,
     arrowSort,
@@ -362,9 +374,9 @@ const ProFormListItem: React.FC<
     itemRender,
     alwaysShowItemLabel,
     prefixCls,
-    creatorRecord,
+    creatorRecord: _creatorRecord,
     action,
-    actionGuard,
+    actionGuard: _actionGuard,
     children,
     actionRender,
     fields,
@@ -397,13 +409,30 @@ const ProFormListItem: React.FC<
       unmountedRef.current = true;
     };
   }, []);
+  /**
+   * render-prop 场景用户传入的 name 已带行索引（[index, 'key']，antd Form.List 惯例），
+   * 此时 listName 末尾的行索引不再重复拼接，否则会生成 items.0.0.key 的双重索引（#9129/#9238）
+   */
+  const originNameArray = [originName].flat(1).filter((i) => i !== undefined);
+  const dedupListName = useMemo(() => {
+    if (
+      originNameArray.length > 0 &&
+      originNameArray[0] === listContext.name &&
+      Array.isArray(listContext.listName)
+    ) {
+      return listContext.listName.slice(0, -1);
+    }
+    return listContext.listName;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listContext.listName, listContext.name, originName]);
+
   /** 当前行的字段路径，供 getCurrentRowData/setCurrentRowData/copyIcon/options.record 复用 */
-  const rowFieldPath = [listContext.listName, originName, field.name]
+  const rowFieldPath = [dedupListName, originName, field.name]
     .filter((item) => item !== undefined)
     .flat(1) as (string | number)[];
 
   /** 当前行（用 index 字符串，与 set 保持一致）的路径 */
-  const rowKeyPath = [listContext.listName, originName, index?.toString()]
+  const rowKeyPath = [dedupListName, originName, index?.toString()]
     .flat(1)
     .filter((item) => item !== null && item !== undefined);
 
@@ -412,7 +441,7 @@ const ProFormListItem: React.FC<
   };
   const formListAction = {
     getCurrentRowData,
-    setCurrentRowData: (data: Record<string, any>) => {
+    setCurrentRowData: (data: Partial<T>) => {
       const oldTableDate = formInstance?.getFieldsValue?.() || {};
       const rowKeyName = rowKeyPath;
       const updateValues = set(oldTableDate, rowKeyName, {
@@ -427,7 +456,7 @@ const ProFormListItem: React.FC<
   const childrenArray = listToArray(children as React.ReactNode)
     .map((childrenItem) => {
       if (typeof childrenItem === 'function') {
-        return (childrenItem as ChildrenItemFunction)?.(
+        return (childrenItem as ChildrenItemFunction<T>)?.(
           field,
           index,
           {
@@ -452,6 +481,7 @@ const ProFormListItem: React.FC<
 
   // 4 个操作 icon 无条件调用 renderActionIcon（纯函数，无 hook），通过 hidden 控制是否渲染
   const copyIcon = renderActionIcon({
+    key: 'copy',
     iconProps: copyIconProps,
     defaultIcon: CopyOutlined,
     actionClassName: 'action-copy',
@@ -468,6 +498,7 @@ const ProFormListItem: React.FC<
   });
 
   const deleteIcon = renderActionIcon({
+    key: 'delete',
     iconProps: deleteIconProps,
     defaultIcon: DeleteOutlined,
     actionClassName: 'action-remove',
@@ -485,6 +516,7 @@ const ProFormListItem: React.FC<
   });
 
   const upIcon = renderActionIcon({
+    key: 'up',
     iconProps: upIconProps,
     defaultIcon: ArrowUpOutlined,
     actionClassName: 'action-up',
@@ -497,6 +529,7 @@ const ProFormListItem: React.FC<
   });
 
   const downIcon = renderActionIcon({
+    key: 'down',
     iconProps: downIconProps,
     defaultIcon: ArrowDownOutlined,
     actionClassName: 'action-down',
@@ -549,6 +582,17 @@ const ProFormListItem: React.FC<
   const itemContainer =
     itemContainerRender?.(childrenArray, options) || childrenArray;
 
+  // grid 模式下 container 需要作为 flex 行容器（模拟 antd Row），
+  // 否则列表内字段的 Col/colProps 无法水平排列（#9083）
+  const gridContainerStyle = grid
+    ? {
+        display: 'flex',
+        flexWrap: 'wrap' as const,
+        rowGap: 0,
+        minWidth: 0,
+      }
+    : undefined;
+
   const contentDom = itemRender?.(
     {
       listDom: (
@@ -556,6 +600,7 @@ const ProFormListItem: React.FC<
           className={clsx(`${prefixCls}-container`, containerClassName, hashId)}
           style={{
             width: grid ? '100%' : undefined,
+            ...gridContainerStyle,
             ...containerStyle,
           }}
         >
@@ -580,6 +625,7 @@ const ProFormListItem: React.FC<
         className={clsx(`${prefixCls}-container`, containerClassName, hashId)}
         style={{
           width: grid ? '100%' : undefined,
+          ...gridContainerStyle,
           ...containerStyle,
         }}
       >

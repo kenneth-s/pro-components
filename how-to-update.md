@@ -1,96 +1,54 @@
-# How to Update @kenneth-s/pro-components
+# Updating @kenneth-s/pro-components
 
-This is a fork of `@ant-design/pro-components` published to GitHub Packages with unreleased fixes.
+This fork publishes a public package on GitHub Packages. The fork uses its own
+release sequence. Version `3.1.12-4` tracks [upstream 37cfecacf](https://github.com/ant-design/pro-components/commit/37cfecacf7b598916f00e4640c955e9800339647),
+whose manifest reads `3.0.0`.
 
-## Package Info
+## Bring in upstream changes
 
-- **Package:** `@kenneth-s/pro-components`
-- **Registry:** https://npm.pkg.github.com
-- **Repo:** https://github.com/kenneth-s/pro-components
-- **Upstream:** https://github.com/ant-design/pro-components
+Clone `kenneth-s/pro-components` as `origin`. Add the upstream remote once.
 
-## Updating from Upstream
-
-```bash
-# 1. Pull latest changes from upstream
-git pull origin master
-
-# 2. Install dependencies (if lockfile changed)
-pnpm install
-
-# 3. Build the package
-pnpm build
-
-# 4. Bump version in package.json (e.g., 3.1.0-1 → 3.1.0-2)
-# Edit package.json manually or use:
-npm version prerelease
-
-# 5. Publish to GitHub Packages (requires write:packages scope)
-# Run: gh auth refresh -s write:packages (one-time setup)
-GITHUB_TOKEN=$(gh auth token) npm publish --ignore-scripts --access public
-
-# 6. Push to your fork
-git push kenneth-s master
+```sh
+git remote add upstream https://github.com/ant-design/pro-components.git
+git fetch origin master
+git switch -c managed/next origin/master
+git fetch upstream master
+git merge --no-commit --no-ff upstream/master
 ```
 
-## Using in Your Project
+Check the changes against upstream with `git diff upstream/master`.
+Keep the English provider, field and message defaults, the ESM entry, the
+CommonJS require export, the empty gitHooks, the package scope, repository
+and GitHub registry. Check the React, antd and rc-component ranges against
+the consuming application. Upstream compiles declarations with React 18
+types. Run the consuming application's type check with React 19 too.
 
-### 1. Configure .npmrc
+Bump the fork version in `package.json` and `src/version.ts`. Preserve the
+upstream version entry. Update the lockfile with pnpm if dependencies changed.
 
-```
-@kenneth-s:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
-```
+## Verify and release
 
-### 2. Set GITHUB_TOKEN
-
-```bash
-export GITHUB_TOKEN=$(gh auth token)
-```
-
-Or add to your shell profile (~/.zshrc, ~/.bashrc).
-
-### 3. Add to package.json
-
-```json
-{
-  "dependencies": {
-    "@ant-design/pro-components": "npm:@kenneth-s/pro-components@3.1.0-1"
-  }
-}
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm run build
+pnpm run check:build-outputs
+pnpm run check:declarations
+pnpm run check:published-types
+pnpm test tests/provider/intlRuntime.test.tsx tests/provider/viVnFallback.test.tsx tests/field/fieldLocaleParity.test.ts
+npm pack --ignore-scripts
 ```
 
-This aliases the package so your imports stay unchanged:
+Test the packed file in the consuming app, including forms, type checks and
+the development server. Push the release branch to origin and open a PR
+against master. Publish the exact tarball you tested with an account that
+has write:packages.
 
-```tsx
-import { ProTable, ProForm } from '@ant-design/pro-components';
+```sh
+npm publish "./kenneth-s-pro-components-<version>.tgz" --ignore-scripts --registry=https://npm.pkg.github.com --access public --tag latest
 ```
 
-### 4. Install
-
-```bash
-pnpm install
-```
-
-## CI/CD
-
-In GitHub Actions, use the built-in `GITHUB_TOKEN`:
-
-```yaml
-- name: Install dependencies
-  run: pnpm install
-  env:
-    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-```
-
-## Reverting to Official npm Package
-
-Remove the alias and install the official version:
-
-```json
-{
-  "dependencies": {
-    "@ant-design/pro-components": "^2.8.10"
-  }
-}
-```
+Replace `<version>` with the release version. Use an npm user configuration
+or the existing `GITHUB_TOKEN` placeholder for authentication. Keep tokens out
+of version control. Consumers map `@kenneth-s:registry=https://npm.pkg.github.com`
+in their npm configuration, pin the exact version, and import directly from
+`@kenneth-s/pro-components`.

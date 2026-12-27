@@ -1,15 +1,35 @@
-﻿import type { TreeSelectProps } from 'antd';
-import type { RefSelectProps } from 'antd/lib/select';
-import React from 'react';
-import { FieldTreeSelect } from '../../../field';
-import { ProConfigProvider } from '../../../provider';
+﻿import type { RefSelectProps, TreeSelectProps } from 'antd';
+import React, { useContext, useMemo } from 'react';
+import { FieldTreeSelect } from '../../../field/FieldLoaders';
+import {
+  mergeFormValueTypeMap,
+  type ValueTypeRenderFallback,
+} from '../../../field/ValueTypeToComponent';
+import { ProConfigProvider, ProProvider } from '../../../provider';
 import type {
   ProFormFieldItemProps,
   ProFormFieldRemoteProps,
 } from '../../typing';
 import ProFormField from '../Field';
 
-export type ProFormTreeSelectProps<T = any> = ProFormFieldItemProps<
+const FALLBACK_VALUE_TYPE_MAP: Record<string, ValueTypeRenderFallback> = {
+  treeSelect: {
+    render: (text, props) => (
+      <FieldTreeSelect
+        {...props}
+        text={text as React.ComponentProps<typeof FieldTreeSelect>['text']}
+      />
+    ),
+    formItemRender: (text, props) => (
+      <FieldTreeSelect
+        {...props}
+        text={text as React.ComponentProps<typeof FieldTreeSelect>['text']}
+      />
+    ),
+  },
+};
+
+export type ProFormTreeSelectProps<T = unknown> = ProFormFieldItemProps<
   TreeSelectProps<T> & {
     /**
      * 当搜索关键词发生变化时是否请求远程数据
@@ -28,32 +48,20 @@ export type ProFormTreeSelectProps<T = any> = ProFormFieldItemProps<
  * @param
  */
 const ProFormTreeSelect: React.ForwardRefRenderFunction<
-  any,
-  ProFormTreeSelectProps<any>
+  unknown,
+  ProFormTreeSelectProps
 > = ({ fieldProps, request, params, proFieldProps, ...rest }, ref) => {
-  const isLight =
-    proFieldProps?.light || fieldProps?.variant === 'borderless';
-  const mergedFieldProps = {
-    ...(isLight && fieldProps?.popupMatchSelectWidth === undefined
-      ? { popupMatchSelectWidth: false }
-      : {}),
-    ...fieldProps,
-  };
-
+  const proContext = useContext(ProProvider);
+  const valueTypeMap = useMemo(
+    () =>
+      mergeFormValueTypeMap(proContext.valueTypeMap, FALLBACK_VALUE_TYPE_MAP),
+    [proContext.valueTypeMap],
+  );
   return (
-    <ProConfigProvider
-      valueTypeMap={{
-        treeSelect: {
-          render: (text, props) => <FieldTreeSelect {...props} text={text} />,
-          formItemRender: (text, props) => (
-            <FieldTreeSelect {...props} text={text} />
-          ),
-        },
-      }}
-    >
+    <ProConfigProvider valueTypeMap={valueTypeMap}>
       <ProFormField
         valueType="treeSelect"
-        fieldProps={mergedFieldProps}
+        fieldProps={fieldProps}
         ref={ref}
         request={request}
         params={params}

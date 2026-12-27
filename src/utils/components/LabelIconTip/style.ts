@@ -1,5 +1,5 @@
-import type { GenerateStyle, ProAliasToken } from '../../../provider';
-import { useStyle as useAntdStyle } from '../../../provider';
+import type { GenerateStyle, ProAliasToken } from '../../../provider/useStyle';
+import { useStyle as useAntdStyle } from '../../../provider/useStyle';
 
 export interface ProToken extends ProAliasToken {
   componentCls: string;
@@ -13,27 +13,16 @@ const genProStyle: GenerateStyle<ProToken> = (token) => {
       alignItems: 'center',
       maxWidth: '100%',
       '&-icon': {
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginInlineStart: token.marginXXS,
-        padding: token.paddingXXS,
-        color: token.colorTextTertiary,
-        lineHeight: 1,
+        display: 'block',
+        marginInlineStart: '4px',
         cursor: 'pointer',
-        borderRadius: token.borderRadiusSM,
-        transition: `color ${token.motionDurationMid}, background-color ${token.motionDurationMid}`,
         '&:hover': {
-          color: token.colorText,
-          backgroundColor: token.colorBgTextHover,
-        },
-        '&:active': {
-          backgroundColor: token.colorBgTextActive,
+          color: token.colorPrimary,
         },
       },
       '&-title': { display: 'inline-flex', flex: '1' },
       '&-subtitle ': {
-        marginInlineStart: token.marginXS,
+        marginInlineStart: 8,
         color: token.colorTextSecondary,
         fontWeight: 'normal',
         fontSize: token.fontSize,

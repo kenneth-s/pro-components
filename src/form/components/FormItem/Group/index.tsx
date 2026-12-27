@@ -14,13 +14,14 @@ import { ProFormGroupProps } from '../../../typing';
 import { useStyle } from './style';
 
 const Group: React.FC<ProFormGroupProps> = React.forwardRef(
-  (props, ref: any) => {
+  (props, ref: React.ForwardedRef<HTMLDivElement>) => {
     const { groupProps } = React.useContext(FieldContext);
     const {
       children,
       collapsible,
       defaultCollapsed,
       style,
+      className: propsClassName,
       labelLayout,
       title = props.label,
       tooltip,
@@ -161,7 +162,7 @@ const Group: React.FC<ProFormGroupProps> = React.forwardRef(
     return wrapSSR(
       <ColWrapper>
         <div
-          className={clsx(className, hashId, {
+          className={clsx(className, propsClassName, hashId, {
             [`${className}-twoLine`]: labelLayout === 'twoLine',
           })}
           style={style}

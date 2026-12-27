@@ -1,15 +1,21 @@
 import type {
   AffixProps,
   BreadcrumbProps,
-  SpinProps,
   TabPaneProps,
   TabsProps,
+} from 'antd';
+import {
+  Affix,
+  Breadcrumb,
+  ConfigProvider,
+  SpinProps,
+  Tabs,
+  Watermark,
   WatermarkProps,
 } from 'antd';
-import { Affix, Breadcrumb, ConfigProvider, Tabs, Watermark } from 'antd';
 import { clsx } from 'clsx';
 import type { ReactNode } from 'react';
-import React, { useContext, useEffect, useMemo } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useMemo } from 'react';
 import type { GenerateStyle } from '../../../provider';
 import { ProConfigProvider, ProProvider } from '../../../provider';
 import { RouteContext } from '../../context/RouteContext';
@@ -23,6 +29,9 @@ import { PageLoading } from '../PageLoading';
 import type { PageContainerToken, pageContainerToken } from './style';
 import { useStyle } from './style';
 import { useStylish } from './style/stylish';
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export type PageHeaderTabConfig = {
   /** @name tabs 的列表 */
@@ -134,7 +143,6 @@ const renderFooter: React.FC<
     return (
       <Tabs
         className={clsx(`${prefixedClassName}-tabs`, hashId)}
-        data-testid="pro-page-container-tabs"
         activeKey={tabActiveKey}
         onChange={(key) => {
           if (onTabChange) {
@@ -164,31 +172,16 @@ const renderPageHeader = (
     return null;
   }
   return (
-    <div
-      className={clsx(`${prefixedClassName}-detail`, hashId)}
-      data-testid="pro-page-container-detail"
-    >
-      <div
-        className={clsx(`${prefixedClassName}-main`, hashId)}
-        data-testid="pro-page-container-main"
-      >
-        <div
-          className={clsx(`${prefixedClassName}-row`, hashId)}
-          data-testid="pro-page-container-row"
-        >
+    <div className={clsx(`${prefixedClassName}-detail`, hashId)}>
+      <div className={clsx(`${prefixedClassName}-main`, hashId)}>
+        <div className={clsx(`${prefixedClassName}-row`, hashId)}>
           {content && (
-            <div
-              className={clsx(`${prefixedClassName}-content`, hashId)}
-              data-testid="pro-page-container-content"
-            >
+            <div className={clsx(`${prefixedClassName}-content`, hashId)}>
               {content}
             </div>
           )}
           {extraContent && (
-            <div
-              className={clsx(`${prefixedClassName}-extraContent`, hashId)}
-              data-testid="pro-page-container-extra-content"
-            >
+            <div className={clsx(`${prefixedClassName}-extraContent`, hashId)}>
               {extraContent}
             </div>
           )}
@@ -226,7 +219,7 @@ const ProBreadcrumb: React.FC<BreadcrumbProps> = (props) => {
 const memoRenderPageHeader = (
   props: PageContainerProps & {
     prefixedClassName: string;
-    value: any;
+    value: React.ContextType<typeof RouteContext>;
     hashId: string;
   },
 ) => {
@@ -305,7 +298,6 @@ const memoRenderPageHeader = (
     <PageHeader
       {...pageHeaderProps}
       className={clsx(`${prefixedClassName}-warp-page-header`, hashId)}
-      data-testid="pro-page-container-warp-page-header"
       breadcrumb={
         breadcrumbRender === false
           ? undefined
@@ -337,7 +329,9 @@ const PageContainerBase: React.FC<PageContainerProps> = (props) => {
   } = props;
   const value = useContext(RouteContext);
   /** 告诉 props 是否存在 footerBar */
-  useEffect(() => {
+  // Register before the browser paints so ProLayout does not render one frame
+  // with content padding and then remove it after PageContainer mounts (#8712).
+  useIsomorphicLayoutEffect(() => {
     if (!value || !value?.setHasPageContainer) {
       return () => {};
     }
@@ -352,15 +346,13 @@ const PageContainerBase: React.FC<PageContainerProps> = (props) => {
 
   const basePageContainer = `${prefixCls}-page-container`;
 
-  const { hashId } = useStyle(basePageContainer, propsToken);
+  const { wrapSSR, hashId } = useStyle(basePageContainer, propsToken);
 
-  const stylishOptions = useMemo(
-    () => ({ stylish: props.stylish }),
-    [props.stylish],
-  );
-  useStylish(
+  const stylish = useStylish(
     `${basePageContainer}.${basePageContainer}-stylish`,
-    stylishOptions,
+    {
+      stylish: props.stylish,
+    },
   );
 
   const memoBreadcrumbRender = useMemo(() => {
@@ -368,19 +360,15 @@ const PageContainerBase: React.FC<PageContainerProps> = (props) => {
     return breadcrumbRender || restProps?.header?.breadcrumbRender;
   }, [breadcrumbRender, restProps?.header?.breadcrumbRender]);
 
-  const pageHeaderDom = useMemo(
-    () =>
-      memoRenderPageHeader({
-        ...restProps,
-        breadcrumbRender: memoBreadcrumbRender,
-        ghost: true,
-        hashId,
-        prefixCls: undefined,
-        prefixedClassName: basePageContainer,
-        value,
-      }),
-    [restProps, memoBreadcrumbRender, hashId, basePageContainer, value],
-  );
+  const pageHeaderDom = memoRenderPageHeader({
+    ...restProps,
+    breadcrumbRender: memoBreadcrumbRender,
+    ghost: true,
+    hashId,
+    prefixCls: undefined,
+    prefixedClassName: basePageContainer,
+    value,
+  });
 
   const loadingDom = useMemo(() => {
     // 当loading时一个合法的ReactNode时，说明用户使用了自定义loading,直接返回改自定义loading
@@ -399,23 +387,19 @@ const PageContainerBase: React.FC<PageContainerProps> = (props) => {
 
   const content = useMemo(() => {
     return children ? (
-      <div
-        className={clsx(hashId, `${basePageContainer}-children-container`, {
-          [`${basePageContainer}-children-container-no-header`]: !pageHeaderDom,
-        })}
-        style={childrenContentStyle}
-        data-testid="pro-page-container-children-container"
-      >
-        {children}
-      </div>
+      <>
+        <div
+          className={clsx(hashId, `${basePageContainer}-children-container`, {
+            [`${basePageContainer}-children-container-no-header`]:
+              !pageHeaderDom,
+          })}
+          style={childrenContentStyle}
+        >
+          {children}
+        </div>
+      </>
     ) : null;
-  }, [
-    children,
-    basePageContainer,
-    childrenContentStyle,
-    hashId,
-    pageHeaderDom,
-  ]);
+  }, [children, basePageContainer, childrenContentStyle, hashId]);
 
   const renderContentDom = useMemo(() => {
     // 只要loadingDom非空我们就渲染loadingDom,否则渲染内容
@@ -424,101 +408,62 @@ const PageContainerBase: React.FC<PageContainerProps> = (props) => {
       const waterMarkProps = {
         ...value.waterMarkProps,
         ...props.waterMarkProps,
+        style: {
+          overflow: 'visible',
+          ...value.waterMarkProps?.style,
+          ...props.waterMarkProps?.style,
+        },
       };
       return <Watermark {...waterMarkProps}>{dom}</Watermark>;
     }
     return dom;
   }, [props.waterMarkProps, value.waterMarkProps, loadingDom, content]);
 
-  const containerClassName = useMemo(
-    () =>
-      clsx(basePageContainer, hashId, className, {
-        [`${basePageContainer}-with-footer`]: footer,
-        [`${basePageContainer}-with-affix`]: fixedHeader && pageHeaderDom,
-        [`${basePageContainer}-stylish`]: !!restProps.stylish,
-      }),
-    [
-      basePageContainer,
-      hashId,
-      className,
-      footer,
-      fixedHeader,
-      pageHeaderDom,
-      restProps.stylish,
-    ],
-  );
+  const containerClassName = clsx(basePageContainer, hashId, className, {
+    [`${basePageContainer}-with-footer`]: footer,
+    [`${basePageContainer}-with-affix`]: fixedHeader && pageHeaderDom,
+    [`${basePageContainer}-stylish`]: !!restProps.stylish,
+  });
 
-  const useTopFixedContentSlot =
-    value?.contentWidth === 'Fixed' && value?.layout === 'top';
-
-  const mainColumn = useMemo(
-    () => (
+  return wrapSSR(
+    stylish.wrapSSR(
       <>
-        {fixedHeader && pageHeaderDom ? (
-          <Affix
-            offsetTop={
-              value.hasHeader && value.fixedHeader
-                ? token.layout?.header?.heightLayoutHeader
-                : 1
-            }
-            {...affixProps}
-            className={clsx(`${basePageContainer}-affix`, hashId)}
-            data-testid="pro-page-container-affix"
-          >
-            <div
-              className={clsx(`${basePageContainer}-warp`, hashId)}
-              data-testid="pro-page-container-warp"
-            >
-              {pageHeaderDom}
-            </div>
-          </Affix>
-        ) : (
-          pageHeaderDom
-        )}
-        {renderContentDom && <GridContent>{renderContentDom}</GridContent>}
-      </>
-    ),
-    [
-      fixedHeader,
-      pageHeaderDom,
-      value.hasHeader,
-      value.fixedHeader,
-      token.layout?.header?.heightLayoutHeader,
-      affixProps,
-      basePageContainer,
-      hashId,
-      renderContentDom,
-    ],
-  );
-
-  return (
-    <>
-      <div
-        style={style}
-        className={containerClassName}
-        data-testid="pro-page-container"
-      >
-        {useTopFixedContentSlot ? (
-          <div
-            className={clsx(`${basePageContainer}-top-fixed-slot`, hashId)}
-            data-testid="pro-page-container-top-fixed-slot"
-          >
-            {mainColumn}
-          </div>
-        ) : (
-          mainColumn
-        )}
-      </div>
-      {footer && (
-        <FooterToolbar
-          stylish={restProps.footerStylish}
-          prefixCls={prefixCls}
-          {...footerToolBarProps}
+        <div
+          style={style}
+          className={containerClassName}
+          data-testid="pro-page-container"
         >
-          {footer}
-        </FooterToolbar>
-      )}
-    </>
+          {fixedHeader && pageHeaderDom ? (
+            // 在 hasHeader 且 fixedHeader 的情况下，才需要设置高度
+            <Affix
+              offsetTop={
+                value.hasHeader && value.fixedHeader
+                  ? token.layout?.header?.heightLayoutHeader
+                  : 1
+              }
+              {...affixProps}
+              className={clsx(`${basePageContainer}-affix`, hashId)}
+            >
+              <div className={clsx(`${basePageContainer}-warp`, hashId)}>
+                {pageHeaderDom}
+              </div>
+            </Affix>
+          ) : (
+            pageHeaderDom
+          )}
+          {renderContentDom && <GridContent>{renderContentDom}</GridContent>}
+        </div>
+        {footer && (
+          <FooterToolbar
+            stylish={restProps.footerStylish}
+            prefixCls={prefixCls}
+            {...footerToolBarProps}
+          >
+            {footer}
+          </FooterToolbar>
+        )}
+      </>,
+    ),
   );
 };
 

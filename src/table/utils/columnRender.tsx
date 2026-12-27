@@ -1,5 +1,5 @@
 import { get } from '@rc-component/util';
-import type { AnyObject } from 'antd/lib/_util/type';
+import { isNil } from 'es-toolkit/predicate';
 import React from 'react';
 import { isMergeCell } from '.';
 import type { ProFieldEmptyText } from '../../field';
@@ -9,7 +9,8 @@ import type {
   ProTableEditableFnType,
   UseEditableUtilType,
 } from '../../utils';
-import { LabelIconTip, genCopyable, isNil } from '../../utils';
+import { LabelIconTip, genCopyable } from '../../utils';
+import type { AnyObject } from '../../utils/antdTypes';
 import type { ContainerType } from '../Store/Provide';
 import type { ActionType, ProColumns } from '../typing';
 import cellRenderToFromItem from './cellRenderToFromItem';
@@ -17,13 +18,13 @@ import cellRenderToFromItem from './cellRenderToFromItem';
 /** 转化列的定义 */
 type ColumnRenderInterface<T> = {
   columnProps: ProColumns<T>;
-  text: any;
+  text: unknown;
   rowData: T;
   index: number;
   columnEmptyText?: ProFieldEmptyText;
   type: ProSchemaComponentTypes;
   counter: ReturnType<ContainerType>;
-  editableUtils: UseEditableUtilType;
+  editableUtils: UseEditableUtilType<T & object>;
   subName: string[];
   marginSM?: number;
 };
@@ -33,12 +34,10 @@ type ColumnRenderInterface<T> = {
  *
  * @param item
  */
-export const renderColumnsTitle = (item: ProColumns<any>) => {
+export const renderColumnsTitle = <T,>(item: ProColumns<T>) => {
   const { title } = item;
   const ellipsis =
-    typeof item?.ellipsis === 'boolean'
-      ? item?.ellipsis
-      : item?.ellipsis?.showTitle;
+    typeof item?.ellipsis === 'boolean' ? item?.ellipsis : !!item?.ellipsis;
   if (title && typeof title === 'function') {
     return title(item, 'table', null);
   }
@@ -49,7 +48,7 @@ export const renderColumnsTitle = (item: ProColumns<any>) => {
 
 /** 判断是否为不可编辑的单元格 */
 function isNotEditableCell<T>(
-  text: any,
+  text: unknown,
   rowData: T,
   index: number,
   editable?: ProTableEditableFnType<T> | boolean,
@@ -68,14 +67,14 @@ function isNotEditableCell<T>(
  * @param dataIndex
  * @returns
  */
-export const defaultOnFilter = (
+export const defaultOnFilter = <T,>(
   value: string,
-  record: any,
+  record: T,
   dataIndex: string | string[],
 ) => {
   const recordElement = Array.isArray(dataIndex)
     ? get(record, dataIndex as string[])
-    : record[dataIndex];
+    : record[dataIndex as keyof T];
   const itemValue = String(recordElement) as string;
 
   return String(itemValue) === String(value);
@@ -97,59 +96,79 @@ export function columnRender<T extends AnyObject>({
   subName,
   marginSM,
   editableUtils,
-}: ColumnRenderInterface<T>): any {
+}: ColumnRenderInterface<T>) {
   const { action, prefixName } = counter;
-  const { isEditable, recordKey } = editableUtils.isEditable({
-    ...rowData,
-    index,
-  });
-  const { renderText = (val: any) => val } = columnProps;
+  // Read-only cells need the row key only for field dependencies. Keep
+  // actionRef.startEditable working even without an explicit editable prop.
+  const editing =
+    editableUtils.editableKeys?.length || columnProps.dependencies
+      ? editableUtils.isEditable(rowData, index)
+      : undefined;
+  const recordKey = editing?.recordKey;
+  const isRowEditable = editing?.isRowEditable ?? false;
+  const isEditable = editing?.isEditable ?? false;
+  const { renderText } = columnProps;
+  const renderTextStr = (
+    renderText ? renderText(text, rowData, index, action as ActionType) : text
+  ) as React.ReactNode;
 
-  const renderTextStr = renderText(text, rowData, index, action as ActionType);
+  let isCellEditable = false;
+  if (!isRowEditable && editing?.cellEditableKeys?.length) {
+    const field = columnProps.key ?? columnProps.dataIndex ?? index;
+    const columnId = Array.isArray(field) ? field.join('.') : String(field);
+    isCellEditable = editing.cellEditableKeys.includes(
+      `${recordKey}:${columnId}`,
+    );
+  }
+
   const mode =
-    isEditable &&
+    (isRowEditable || isCellEditable) &&
     !isNotEditableCell(text, rowData, index, columnProps?.editable)
       ? 'edit'
       : 'read';
 
   const textDom = cellRenderToFromItem<T>({
     text: renderTextStr,
-    valueType: (columnProps.valueType as ProFieldValueType) || 'text',
+    // #9002 未显式配置 valueType 时传 undefined（保留缺省标记），
+    // 由 ProFieldCore 决定是否按 valueEnum 推断 select，不要在此处补 'text'
+    valueType: columnProps.valueType as ProFieldValueType | undefined,
     index,
     rowData,
     subName,
-    columnProps: {
-      ...columnProps,
-      // 为了兼容性，原来写了个错别字
-      // @ts-ignore
-      entry: rowData,
-      entity: rowData,
-    },
+    columnProps,
     counter,
     columnEmptyText,
     type,
     recordKey,
     mode,
-    prefixName,
+    prefixName: prefixName as string | undefined,
     editableUtils,
   });
 
   const dom: React.ReactNode =
     mode === 'edit'
       ? textDom
-      : genCopyable(textDom, columnProps, renderTextStr, text);
+      : genCopyable(textDom, columnProps, renderTextStr, text, true);
+
+  const optionJustifyContent =
+    columnProps.align === 'center'
+      ? 'center'
+      : columnProps.align === 'right'
+        ? 'flex-end'
+        : 'flex-start';
 
   /** 如果是编辑模式，并且 formItemRender 存在直接走 formItemRender */
   if (mode === 'edit') {
     if (columnProps.valueType === 'option') {
+      // cell 粒度编辑时 option 列不渲染整行的保存/取消按钮（无行级激活）
+      if (!isRowEditable) return null;
       return (
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: marginSM,
-            justifyContent:
-              columnProps.align === 'center' ? 'center' : 'flex-start',
+            justifyContent: optionJustifyContent,
           }}
         >
           {editableUtils.actionRender({
@@ -179,6 +198,7 @@ export function columnRender<T extends AnyObject>({
     {
       ...columnProps,
       isEditable,
+      isCellEditable,
       type: 'table',
     },
   );
@@ -198,7 +218,7 @@ export function columnRender<T extends AnyObject>({
         style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'flex-start',
+          justifyContent: optionJustifyContent,
           gap: 8,
         }}
       >

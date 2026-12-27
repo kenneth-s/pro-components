@@ -1,55 +1,48 @@
-import { PageContainer, ProCard, ProLayout } from '@ant-design/pro-components';
+import { PageContainer, ProLayout } from '@ant-design/pro-components';
 import { useState } from 'react';
-import defaultProps from './_defaultProps';
+
+const route = {
+  path: '/',
+  routes: [
+    {
+      path: '/dashboard',
+      name: '概览',
+      routes: [{ path: '/dashboard/analysis', name: '分析页' }],
+    },
+    {
+      path: '/orders',
+      name: '订单',
+      routes: [{ path: '/orders/list', name: '订单列表' }],
+    },
+  ],
+};
 
 export default () => {
-  const [pathname, setPathname] = useState('/product/list/on-sale');
+  const [pathname, setPathname] = useState('/dashboard/analysis');
 
   return (
-    <div
-      id="test-pro-layout"
-      style={{
-        height: '100vh',
-      }}
-    >
+    <div style={{ height: 560, overflow: 'auto' }}>
       <ProLayout
-        {...defaultProps}
-        location={{
-          pathname,
-        }}
-        layout="side"
-        splitMenus
-        fixSiderbar
-        headerTitleRender={(logo, title) => (
-          <a
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-            }}
-          >
-            {logo}
-            {title}
-          </a>
-        )}
+        title="示例工作台"
+        route={route}
+        layout="mix"
+        location={{ pathname }}
         menuItemRender={(item, dom) => (
-          <div
-            onClick={() => {
-              setPathname(item.path || '/welcome');
+          <a
+            href={item.path}
+            onClick={(event) => {
+              event.preventDefault();
+              setPathname(item.path || '/dashboard/analysis');
             }}
           >
             {dom}
-          </div>
+          </a>
         )}
       >
-        <PageContainer>
-          <ProCard
-            style={{
-              height: '100vh',
-              minHeight: 800,
-            }}
-          >
-            <div />
-          </ProCard>
+        <PageContainer title="混合导航">
+          <div style={{ minHeight: 280, padding: 24, background: '#fff' }}>
+            当前页面：{pathname}
+          </div>
         </PageContainer>
       </ProLayout>
     </div>

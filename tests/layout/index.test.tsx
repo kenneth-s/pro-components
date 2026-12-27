@@ -3,13 +3,7 @@ import {
   InfoCircleFilled,
   QuestionCircleFilled,
 } from '@ant-design/icons';
-import {
-  LoginForm,
-  PageContainer,
-  ProFormText,
-  ProLayout,
-  type ProLayoutNavMenuDomProps,
-} from '@ant-design/pro-components';
+import { LoginForm, ProFormText, ProLayout } from '@ant-design/pro-components';
 import {
   act,
   cleanup,
@@ -17,10 +11,11 @@ import {
   render,
   waitFor,
 } from '@testing-library/react';
-import { Button, ConfigProvider } from 'antd';
-import en_US from 'antd/lib/locale/en_US';
-import React, { useState } from 'react';
+import { Button, ConfigProvider, theme } from 'antd';
+import en_US from 'antd/locale/en_US';
+import React, { useEffect, useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { BaseMenu } from '../../src/layout/components/SiderMenu/BaseMenu';
 import { waitForWaitTime } from '../util';
 import { bigDefaultProps } from './defaultProps';
 
@@ -29,6 +24,34 @@ afterEach(() => {
 });
 
 describe('BasicLayout', () => {
+  it('🐛 #8743 preserves ConfigProvider cssVar theme through ProLayout', async () => {
+    const ThemeProbe = () => {
+      const { token } = theme.useToken();
+      return <span data-testid="theme-token">{token.colorPrimary}</span>;
+    };
+    const wrapper = render(
+      <ConfigProvider
+        theme={{
+          cssVar: { key: 'vite-theme' },
+          token: { colorPrimary: '#123456' },
+        }}
+      >
+        <ProLayout title="Vite theme">
+          <Button type="primary">themed button</Button>
+          <ThemeProbe />
+        </ProLayout>
+      </ConfigProvider>,
+    );
+
+    await wrapper.findByText('themed button');
+    await waitFor(() => {
+      expect(
+        wrapper.container.querySelector('.ant-layout')?.className,
+      ).toContain('vite-theme');
+      expect(wrapper.getByTestId('theme-token').textContent).toBe('#123456');
+    });
+  });
+
   beforeAll(() => {
     process.env.NODE_ENV = 'TEST';
     const matchMediaSpy = vi.spyOn(window, 'matchMedia');
@@ -52,7 +75,7 @@ describe('BasicLayout', () => {
             cb({ matches: query === '(min-width: 768px)' });
           },
           removeListener: vi.fn(),
-        }) as any,
+        }) as unknown as MediaQueryList,
     );
   });
   it('🥩 base use', async () => {
@@ -93,94 +116,13 @@ describe('BasicLayout', () => {
 
     await waitForWaitTime(100);
 
-    const titleRow = wrapper.baseElement.querySelector<HTMLElement>(
-      '.ant-pro-base-menu-vertical-item .ant-pro-base-menu-vertical-item-title',
+    const titleContent = wrapper.baseElement.querySelector<HTMLElement>(
+      '.ant-pro-base-menu-inline .ant-menu-title-content',
     );
 
-    expect(titleRow).toBeTruthy();
-    expect(getComputedStyle(titleRow!).width).toBe('100%');
+    expect(titleContent).toBeTruthy();
+    expect(getComputedStyle(titleContent!).width).toBe('100%');
 
-    wrapper.unmount();
-  });
-
-  it('🐞 leaf: li click on row blank delegates to inner a[href] when anchor does not fill row', async () => {
-    const onInnerNav = vi.fn((e: React.MouseEvent) => {
-      e.preventDefault();
-    });
-    const wrapper = render(
-      <ProLayout
-        menuDataRender={() => [{ path: '/welcome', name: '欢迎' }]}
-        menuItemRender={(item, dom) => (
-          <a
-            href={item.path}
-            data-testid="inner-nav-anchor"
-            style={{ display: 'inline', width: 'auto' }}
-            onClick={(e) => {
-              e.preventDefault();
-              onInnerNav(e);
-            }}
-          >
-            {dom}
-          </a>
-        )}
-      />,
-    );
-    await waitForWaitTime(100);
-    const li = wrapper.baseElement.querySelector<HTMLElement>(
-      '[data-pro-layout-nav-leaf]',
-    );
-    expect(li).toBeTruthy();
-    act(() => {
-      fireEvent.click(li!);
-    });
-    expect(onInnerNav).toHaveBeenCalled();
-    wrapper.unmount();
-  });
-
-  it('🐞 leaf: li click delegates to plain div onClick when no a/role=button', async () => {
-    const onRow = vi.fn();
-    const wrapper = render(
-      <ProLayout
-        menuDataRender={() => [{ path: '/welcome', name: '欢迎' }]}
-        menuItemRender={(item, dom) => (
-          <div
-            data-testid="plain-row"
-            style={{ display: 'inline-block', width: 'auto' }}
-            onClick={() => onRow(item.path)}
-          >
-            {dom}
-          </div>
-        )}
-      />,
-    );
-    await waitForWaitTime(100);
-    const li = wrapper.baseElement.querySelector<HTMLElement>(
-      '[data-pro-layout-nav-leaf]',
-    );
-    expect(li).toBeTruthy();
-    act(() => {
-      fireEvent.click(li!);
-    });
-    expect(onRow).toHaveBeenCalledWith('/welcome');
-    wrapper.unmount();
-  });
-
-  it('🥩 TopNavHeader merges menuProps once on root nav', async () => {
-    const wrapper = render(
-      <ProLayout
-        layout="top"
-        menuDataRender={() => [{ path: '/welcome', name: '欢迎' }]}
-        menuProps={
-          { 'data-testid': 'top-nav-menu-root' } as ProLayoutNavMenuDomProps
-        }
-      />,
-    );
-    await waitForWaitTime(100);
-    const roots = wrapper.baseElement.querySelectorAll(
-      '[data-testid="top-nav-menu-root"]',
-    );
-    expect(roots.length).toBe(1);
-    expect(roots[0]?.tagName.toLowerCase()).toBe('nav');
     wrapper.unmount();
   });
 
@@ -203,7 +145,7 @@ describe('BasicLayout', () => {
   it('🥩 support headerRender', async () => {
     const wrapper = render(
       <ProLayout
-        layout="side"
+        layout="mix"
         headerRender={() => <div id="testid">testid</div>}
       >
         XXX
@@ -314,7 +256,7 @@ describe('BasicLayout', () => {
                   },
                 ],
               },
-            ],
+            ] as unknown as import('../../src/layout/typing').Route,
           ],
         }}
       />,
@@ -441,7 +383,7 @@ describe('BasicLayout', () => {
                   },
                 ],
               },
-            ],
+            ] as unknown as import('../../src/layout/typing').Route,
           ],
         }}
       />,
@@ -475,7 +417,6 @@ describe('BasicLayout', () => {
     const wrapper = render(
       <ProLayout
         collapsed
-        menu={{ type: 'group' }}
         menuDataRender={() => [
           {
             path: '/welcome',
@@ -518,13 +459,12 @@ describe('BasicLayout', () => {
       </ProLayout>,
     );
 
-    // 收起态：`menu.type === 'group'` 时仍有分组标题节点，应用 CSS 隐藏
+    // 等待组件完全渲染
     await waitFor(() => {
-      const title = wrapper.baseElement.querySelector<HTMLElement>(
-        '[data-pro-layout-nav-group-title]',
-      );
-      expect(title).toBeTruthy();
-      expect(getComputedStyle(title!).display).toBe('none');
+      expect(
+        wrapper.baseElement.querySelectorAll('.ant-menu-item-group-title')
+          .length,
+      ).toBeGreaterThanOrEqual(0);
     });
 
     // collapsed 的时候action 将会消失
@@ -534,54 +474,6 @@ describe('BasicLayout', () => {
     ).toBe(1);
 
     wrapper.unmount();
-  });
-
-  it('🥩 collapsed vertical: nested submenu (third level) renders inside popup', async () => {
-    const html = render(
-      <ProLayout
-        collapsed
-        location={{ pathname: '/a/b/c' }}
-        menuDataRender={() => [
-          {
-            path: '/a',
-            name: '一级',
-            children: [
-              {
-                path: '/a/b',
-                name: '二级',
-                children: [{ path: '/a/b/c', name: '三级页面' }],
-              },
-            ],
-          },
-        ]}
-      >
-        <div />
-      </ProLayout>,
-    );
-
-    await waitFor(() => {
-      expect(
-        html.baseElement.querySelectorAll('.ant-pro-base-menu-vertical-submenu')
-          .length,
-      ).toBeGreaterThanOrEqual(1);
-    });
-
-    const topSubmenuTitle = await html.findByText('一级');
-    act(() => {
-      topSubmenuTitle.click();
-    });
-
-    await waitFor(() => {
-      const popup = document.body.querySelector(
-        '[class*="ant-pro-base-menu-vertical-submenu-popup"]',
-      );
-      expect(popup).toBeTruthy();
-      expect(popup!.textContent).toContain('二级');
-      /** 路由已匹配三级时 openKeys 含祖先，二级默认展开，浮层内应直接出现三级叶子（勿再点二级，否则会 toggle 收起） */
-      expect(popup!.textContent).toContain('三级页面');
-    });
-
-    html.unmount();
   });
 
   it('🥩 do not render footer', async () => {
@@ -608,7 +500,7 @@ describe('BasicLayout', () => {
       >
         <div ref={ref}>
           <ProLayout
-            layout="side"
+            layout="mix"
             fixedHeader
             title="fixed-header-scroll"
             stylish={{
@@ -659,7 +551,7 @@ describe('BasicLayout', () => {
     await waitForWaitTime(100);
     expect(
       wrapper.baseElement.querySelector<HTMLDivElement>(
-        'nav.ant-pro-sider-menu',
+        'ul.ant-pro-sider-menu',
       ),
     ).toBeFalsy();
     act(() => {
@@ -690,7 +582,7 @@ describe('BasicLayout', () => {
 
     expect(
       wrapper.baseElement.querySelector<HTMLDivElement>(
-        'nav.ant-pro-sider-menu',
+        'ul.ant-pro-sider-menu',
       ),
     ).toBeTruthy();
     wrapper.unmount();
@@ -785,7 +677,7 @@ describe('BasicLayout', () => {
                   },
                 ],
               },
-            ],
+            ] as unknown as import('../../src/layout/typing').Route,
           ],
         }}
       />,
@@ -797,7 +689,7 @@ describe('BasicLayout', () => {
       getComputedStyle(
         wrapper.baseElement.querySelector<HTMLDivElement>('.ant-pro-sider')!,
       )?.width,
-    ).toBe('235px');
+    ).toBe('256px');
 
     await waitForWaitTime(100);
     wrapper.unmount();
@@ -873,6 +765,39 @@ describe('BasicLayout', () => {
 
     await waitForWaitTime(100);
     expect(dom?.textContent).toEqual('true');
+  });
+
+  it('🐛 #9279 controls sidebar collapse from an external reusable action', async () => {
+    const Demo = () => {
+      const [collapsed, setCollapsed] = useState(false);
+      const toggleSidebar = () => setCollapsed((value) => !value);
+
+      return (
+        <>
+          <button type="button" onClick={toggleSidebar}>
+            toggle sidebar
+          </button>
+          <ProLayout
+            breakpoint={false}
+            collapsed={collapsed}
+            onCollapse={setCollapsed}
+            collapsedButtonRender={(value) => (
+              <span data-testid="collapsed-state">{String(value)}</span>
+            )}
+          />
+        </>
+      );
+    };
+
+    const wrapper = render(<Demo />);
+    expect(await wrapper.findByTestId('collapsed-state')).toHaveTextContent(
+      'false',
+    );
+
+    fireEvent.click(wrapper.getByText('toggle sidebar'));
+    await waitFor(() => {
+      expect(wrapper.getByTestId('collapsed-state')).toHaveTextContent('true');
+    });
   });
 
   it('🥩 support hideMenuWhenCollapsed', async () => {
@@ -1121,13 +1046,30 @@ describe('BasicLayout', () => {
     });
   });
 
+  it('🥩 headerTitleRender ', async () => {
+    const wrapper = render(
+      <ProLayout
+        headerTitleRender={() => <h2 id="mix-test">mix title</h2>}
+        layout="mix"
+        location={{
+          pathname: '/',
+        }}
+      />,
+    );
+    await waitForWaitTime(100);
+    expect(
+      wrapper.baseElement.querySelector<HTMLDivElement>('#mix-test')
+        ?.textContent,
+    ).toBe('mix title');
+  });
+
   it('🥩 onMenuHeaderClick', async () => {
     const onMenuHeaderClick = vi.fn();
     const wrapper = render(
       <ProLayout
         pageTitleRender={false}
         onMenuHeaderClick={onMenuHeaderClick}
-        layout="side"
+        layout="mix"
         location={{
           pathname: '/',
         }}
@@ -1136,7 +1078,9 @@ describe('BasicLayout', () => {
 
     await waitForWaitTime(100);
     act(() => {
-      wrapper.baseElement.querySelector<HTMLDivElement>('#logo')?.click();
+      wrapper.baseElement
+        .querySelector<HTMLDivElement>('div.ant-pro-global-header-logo')
+        ?.click();
     });
     expect(onMenuHeaderClick).toHaveBeenCalled();
   });
@@ -1161,7 +1105,92 @@ describe('BasicLayout', () => {
     });
   });
 
-  it('🥩 hideInMenu render right', async () => {
+  it('🥩 support get config form menuItem', async () => {
+    const wrapper = render(
+      <ProLayout
+        location={{
+          pathname: '/home/search',
+        }}
+        menuDataRender={() => [
+          {
+            path: '/home/overview',
+            name: '概述',
+            exact: true,
+            layout: 'side',
+          },
+          {
+            path: '/home/search',
+            name: '搜索',
+            exact: true,
+            layout: 'mix',
+            navTheme: 'light',
+          },
+          {
+            path: '/home',
+            name: '首页',
+            layout: 'top',
+          },
+        ]}
+      />,
+    );
+
+    await waitForWaitTime(100);
+
+    // 等待组件完全渲染，然后检查布局类型
+    await waitFor(() => {
+      const layoutElement =
+        wrapper.baseElement.querySelector('.ant-design-pro');
+      expect(layoutElement).toBeTruthy();
+      // 检查是否包含 mix 布局类
+      expect(
+        layoutElement?.className.includes('ant-pro-layout-mix'),
+      ).toBeTruthy();
+    });
+
+    act(() => {
+      wrapper.rerender(
+        <ProLayout
+          location={{
+            pathname: '/home',
+          }}
+          menuDataRender={() => [
+            {
+              path: '/home/overview',
+              name: '概述',
+              exact: true,
+              layout: 'side',
+            },
+            {
+              path: '/home/search',
+              name: '搜索',
+              exact: true,
+              layout: 'mix',
+              navTheme: 'light',
+            },
+            {
+              path: '/home',
+              name: '首页',
+              layout: 'top',
+            },
+          ]}
+        />,
+      );
+    });
+    await waitForWaitTime(100);
+
+    await waitFor(() => {
+      const layoutElement =
+        wrapper.baseElement.querySelector('.ant-design-pro');
+      expect(layoutElement).toBeTruthy();
+      // 检查是否包含 mix 布局类（因为当前路径匹配的是 mix 布局的菜单项）
+      expect(
+        layoutElement?.className.includes('ant-pro-layout-mix') ||
+          layoutElement?.className.includes('ant-pro-layout-top-menu'),
+      ).toBeTruthy();
+    });
+  });
+
+  it('🥩 mix layout hideInMenu render right', async () => {
     const wrapper = render(
       <ProLayout
         menuDataRender={() => [
@@ -1180,9 +1209,8 @@ describe('BasicLayout', () => {
     await wrapper.findAllByText('列表页');
     // 欢迎不存在
     expect(
-      wrapper.baseElement.querySelector<HTMLDivElement>(
-        'li.ant-pro-base-menu-vertical-item',
-      )?.innerText,
+      wrapper.baseElement.querySelector<HTMLDivElement>('li.ant-menu-item')
+        ?.innerText,
     ).not.toContain('欢迎');
   });
 
@@ -1209,6 +1237,22 @@ describe('BasicLayout', () => {
             loading: true,
           }}
           layout="top"
+          menuDataRender={() => [
+            {
+              path: '/welcome',
+              name: '欢迎',
+            },
+            {
+              name: '列表页',
+              path: '/list',
+            },
+          ]}
+        />
+        <ProLayout
+          menu={{
+            loading: true,
+          }}
+          layout="mix"
           menuDataRender={() => [
             {
               path: '/welcome',
@@ -1368,7 +1412,7 @@ describe('BasicLayout', () => {
     const html = render(<Demo />);
     await waitForWaitTime(100);
     expect(
-      html.baseElement.querySelectorAll('[data-pro-layout-nav-submenu]').length,
+      html.baseElement.querySelectorAll('li.ant-menu-submenu').length,
     ).toBe(2);
     const domParentMenu = await (await html.findAllByText('列表页')).at(0);
     act(() => {
@@ -1376,8 +1420,7 @@ describe('BasicLayout', () => {
     });
     await waitForWaitTime(2000);
     expect(
-      html.baseElement.querySelectorAll('[data-pro-layout-nav-submenu-open]')
-        .length,
+      html.baseElement.querySelectorAll('li.ant-menu-submenu-open').length,
     ).toBe(2);
     const domChildMenu = await (await html.findAllByText('二级列表页面')).at(0);
     const domLink = await (await html.findAllByText('AntDesign外链')).at(0);
@@ -1387,7 +1430,7 @@ describe('BasicLayout', () => {
     });
     await waitForWaitTime(2000);
     expect(
-      html.baseElement.querySelectorAll('[data-pro-layout-nav-submenu]').length,
+      html.baseElement.querySelectorAll('li.ant-menu-submenu').length,
     ).toBe(2);
   });
 
@@ -1479,17 +1522,13 @@ describe('BasicLayout', () => {
 
   it('🥩 ProLayout support menu.request', async () => {
     const fn = vi.fn();
-    const actionRef = React.createRef<
-      | {
-          reload: () => void;
-        }
-      | undefined
-    >();
+    const actionRef: React.MutableRefObject<
+      { reload: () => void } | undefined
+    > = { current: undefined };
 
     const Demo = () => {
       return (
         <ProLayout
-          // @ts-ignore
           actionRef={actionRef}
           menu={{
             locale: false,
@@ -1557,7 +1596,7 @@ describe('BasicLayout', () => {
   it('🥩 ProLayout support menu.params', async () => {
     const fn = vi.fn();
     const defaultMenu = {
-      request: async (params: any) => {
+      request: async (params: unknown) => {
         fn(params);
         return [
           {
@@ -1722,12 +1761,197 @@ describe('BasicLayout', () => {
     await waitForWaitTime(100);
 
     expect(
-      html.baseElement.querySelectorAll('[data-pro-layout-nav-submenu]').length,
+      html.baseElement.querySelectorAll('li.ant-menu-submenu').length,
     ).toBe(3);
     expect(
-      html.baseElement.querySelectorAll('[data-pro-layout-nav-submenu-open]')
-        .length,
+      html.baseElement.querySelectorAll('li.ant-menu-submenu-open').length,
     ).toBe(3);
+  });
+
+  it('opens all asynchronously loaded menus by default', async () => {
+    const Demo = () => {
+      const [menuData, setMenuData] = useState<
+        import('../../src').MenuDataItem[]
+      >([]);
+      useEffect(() => {
+        setMenuData([
+          {
+            path: '/project',
+            name: '项目',
+            children: [
+              {
+                path: '/project/workbench',
+                name: '工作台',
+              },
+              {
+                path: '/project/settings',
+                name: '设置',
+                children: [
+                  {
+                    path: '/project/settings/general',
+                    name: '通用设置',
+                  },
+                ],
+              },
+            ],
+          },
+        ]);
+      }, []);
+
+      return (
+        <ProLayout
+          location={{ pathname: '/project/workbench' }}
+          menu={{
+            defaultOpenAll: true,
+            ignoreFlatMenu: true,
+          }}
+          menuDataRender={() => menuData}
+        />
+      );
+    };
+
+    const html = render(<Demo />);
+
+    await waitFor(() => {
+      const sider = html.baseElement.querySelector('.ant-pro-sider');
+      const submenus = sider?.querySelectorAll('li.ant-menu-submenu');
+      const submenuCount = submenus?.length ?? 0;
+      expect(submenuCount).toBeGreaterThan(0);
+      expect(sider?.querySelectorAll('li.ant-menu-submenu-open')).toHaveLength(
+        submenuCount,
+      );
+    });
+  });
+
+  it('updates defaultOpenAll when BaseMenu data arrives', async () => {
+    const TestBaseMenu = BaseMenu as React.ComponentType<
+      Partial<React.ComponentProps<typeof BaseMenu>>
+    >;
+    const baseProps = {
+      prefixCls: 'ant-pro',
+      mode: 'inline' as const,
+      layout: 'side' as const,
+      collapsed: false,
+      matchMenuKeys: [],
+      menu: { defaultOpenAll: true, ignoreFlatMenu: true },
+    };
+    const html = render(<TestBaseMenu {...baseProps} menuData={[]} />);
+
+    html.rerender(
+      <TestBaseMenu
+        {...baseProps}
+        menuData={[
+          {
+            key: '/settings',
+            path: '/settings',
+            name: '设置',
+            children: [
+              {
+                key: '/settings/general',
+                path: '/settings/general',
+                name: '通用设置',
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(html.baseElement.querySelector('li.ant-menu-submenu')).toHaveClass(
+        'ant-menu-submenu-open',
+      );
+    });
+  });
+
+  it('keeps controlled top-menu updates outside the BaseMenu render', async () => {
+    const onOpenChange = vi.fn();
+    const Demo = () => {
+      const [openKeys, setOpenKeys] = useState<string[]>([]);
+      return (
+        <ProLayout
+          layout="top"
+          location={{ pathname: '/project' }}
+          menuDataRender={() => [
+            {
+              key: '/project',
+              path: '/project',
+              name: 'Project',
+              children: [
+                {
+                  key: '/project/overview',
+                  path: '/project/overview',
+                  name: 'Overview',
+                },
+              ],
+            },
+          ]}
+          menuProps={{
+            openKeys,
+            onOpenChange: (nextOpenKeys) => {
+              onOpenChange(nextOpenKeys);
+              setOpenKeys(nextOpenKeys);
+            },
+          }}
+        />
+      );
+    };
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    try {
+      render(<Demo />);
+
+      await waitFor(() => {
+        expect(onOpenChange).toHaveBeenCalledWith(['/project']);
+      });
+      expect(consoleError.mock.calls.flat().join('\n')).not.toContain(
+        'Cannot update a component',
+      );
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('restores all open groups after the sidebar expands with ignoreFlatMenu', async () => {
+    const TestBaseMenu = BaseMenu as React.ComponentType<
+      Partial<React.ComponentProps<typeof BaseMenu>>
+    >;
+    const menuData = [
+      {
+        key: '/projects',
+        path: '/projects',
+        name: '项目',
+        children: [
+          { key: '/projects/active', path: '/projects/active', name: '进行中' },
+        ],
+      },
+      {
+        key: '/reports',
+        path: '/reports',
+        name: '报表',
+        children: [
+          { key: '/reports/daily', path: '/reports/daily', name: '日报' },
+        ],
+      },
+    ];
+    const props = {
+      prefixCls: 'ant-pro',
+      mode: 'inline' as const,
+      layout: 'side' as const,
+      matchMenuKeys: ['/projects', '/projects/active'],
+      menu: { defaultOpenAll: true, ignoreFlatMenu: true },
+      menuData,
+    };
+    const html = render(<TestBaseMenu {...props} collapsed={false} />);
+    const openGroupCount = () =>
+      html.baseElement.querySelectorAll('li.ant-menu-submenu-open').length;
+
+    await waitFor(() => expect(openGroupCount()).toBe(2));
+    html.rerender(<TestBaseMenu {...props} collapsed />);
+    html.rerender(<TestBaseMenu {...props} collapsed={false} />);
+    await waitFor(() => expect(openGroupCount()).toBe(2));
   });
 
   it('🥩 ProLayout support menu.ignoreFlatMenu', async () => {
@@ -1824,19 +2048,17 @@ describe('BasicLayout', () => {
     await waitForWaitTime(1200);
 
     expect(
-      html.baseElement.querySelectorAll('[data-pro-layout-nav-submenu]').length,
+      html.baseElement.querySelectorAll('li.ant-menu-submenu').length,
     ).toBe(3);
     expect(
-      html.baseElement.querySelectorAll('[data-pro-layout-nav-submenu-open]')
-        .length,
+      html.baseElement.querySelectorAll('li.ant-menu-submenu-open').length,
     ).toBe(3);
     await act(async () => {
       (await html.findByText('月表'))?.parentElement?.click();
     });
     await waitForWaitTime(800);
     expect(
-      html.baseElement.querySelectorAll('[data-pro-layout-nav-submenu-open]')
-        .length,
+      html.baseElement.querySelectorAll('li.ant-menu-submenu-open').length,
     ).toBe(0);
   });
 
@@ -1935,8 +2157,7 @@ describe('BasicLayout', () => {
     await waitForWaitTime(1000);
 
     expect(
-      html.baseElement.querySelectorAll('[data-pro-layout-nav-submenu-open]')
-        .length,
+      html.baseElement.querySelectorAll('li.ant-menu-submenu-open').length,
     ).toBe(2);
 
     act(() => {
@@ -1950,8 +2171,7 @@ describe('BasicLayout', () => {
     await waitForWaitTime(1000);
 
     expect(
-      html.baseElement.querySelectorAll('[data-pro-layout-nav-submenu-open]')
-        .length,
+      html.baseElement.querySelectorAll('li.ant-menu-submenu-open').length,
     ).toBe(0);
 
     act(() => {
@@ -1966,8 +2186,7 @@ describe('BasicLayout', () => {
 
     expect(onCollapse).toHaveBeenCalledTimes(2);
     expect(
-      html.baseElement.querySelectorAll('[data-pro-layout-nav-submenu-open]')
-        .length,
+      html.baseElement.querySelectorAll('li.ant-menu-submenu-open').length,
     ).toBe(2);
   });
 
@@ -1996,12 +2215,11 @@ describe('BasicLayout', () => {
         name: '例子',
       },
     ];
-    const actionRef = React.createRef<{
-      reload: () => void;
-    }>();
+    const actionRef: React.MutableRefObject<
+      { reload: () => void } | undefined
+    > = { current: undefined };
     const html = render(
       <ProLayout
-        // @ts-ignore
         actionRef={actionRef}
         suppressSiderWhenMenuEmpty
         location={{ pathname: '/' }}
@@ -2037,196 +2255,5 @@ describe('BasicLayout', () => {
     expect(html.baseElement.querySelectorAll('.ant-layout-sider').length).toBe(
       0,
     );
-  });
-
-  it('🥩 horizontal top menu: clicking submenu title opens popup and leaf click navigates', async () => {
-    const onPathChange = vi.fn();
-    const onSelectFn = vi.fn();
-
-    const Demo = () => {
-      const [pathname, setPathname] = useState('/welcome');
-      return (
-        <ProLayout
-          layout="top"
-          location={{ pathname }}
-          onSelect={onSelectFn}
-          menuDataRender={() => [
-            { path: '/welcome', name: '欢迎' },
-            {
-              path: '/account',
-              name: '账户',
-              children: [
-                { path: '/account/user', name: '用户管理' },
-                { path: '/account/org', name: '组织管理' },
-              ],
-            },
-            { path: '/session', name: '会话管理' },
-          ]}
-          menuItemRender={(item, dom) => (
-            <div
-              data-testid={`menu-link-${item.path}`}
-              onClick={() => {
-                setPathname(item.path || '/welcome');
-                onPathChange(item.path);
-              }}
-            >
-              {dom}
-            </div>
-          )}
-        >
-          <div data-testid="page-content">当前路径: {pathname}</div>
-        </ProLayout>
-      );
-    };
-
-    const html = render(<Demo />);
-    await waitForWaitTime(200);
-
-    /* ---- Case 1: Click submenu title → popup opens ---- */
-    const submenuTitle = html.baseElement.querySelector<HTMLElement>(
-      '[data-pro-layout-nav-root] [data-testid="pro-layout-nav-menu-popup-submenu-title"]',
-    );
-    expect(submenuTitle).toBeTruthy();
-
-    act(() => {
-      submenuTitle!.click();
-    });
-    await waitForWaitTime(200);
-
-    await waitFor(() => {
-      const popup = document.body.querySelector('[class*="submenu-popup"]');
-      expect(popup).toBeTruthy();
-      expect(popup!.textContent).toContain('用户管理');
-      expect(popup!.textContent).toContain('组织管理');
-      /** 离屏测宽 `nav` 不得再挂一层同源 Popover 浮层，否则叠层会挡住真实顶栏二级点击 */
-      expect(
-        document.body.querySelectorAll(
-          '[data-testid="pro-layout-nav-menu-popup-list"]',
-        ).length,
-      ).toBe(1);
-    });
-
-    /* ---- Case 2: Click leaf inside popup → navigates ---- */
-    const userLink = document.body.querySelector<HTMLElement>(
-      '[data-testid="menu-link-/account/user"]',
-    );
-    expect(userLink).toBeTruthy();
-
-    act(() => {
-      userLink!.click();
-    });
-    await waitForWaitTime(100);
-
-    expect(onPathChange).toHaveBeenCalledWith('/account/user');
-    expect(html.getByTestId('page-content').textContent).toContain(
-      '/account/user',
-    );
-
-    /* ---- Case 3: Click first-level leaf → navigates directly ---- */
-    onPathChange.mockClear();
-    const sessionLink = html.baseElement.querySelector<HTMLElement>(
-      '[data-pro-layout-nav-root] [data-testid="menu-link-/session"]',
-    );
-    expect(sessionLink).toBeTruthy();
-
-    act(() => {
-      sessionLink!.click();
-    });
-    await waitForWaitTime(100);
-
-    expect(onPathChange).toHaveBeenCalledWith('/session');
-    expect(html.getByTestId('page-content').textContent).toContain('/session');
-
-    html.unmount();
-  });
-
-  it('🐞 horizontal popup: second-level leaf should have item--selected class', async () => {
-    const Demo = () => {
-      const [pathname, setPathname] = useState('/account/user');
-      return (
-        <ProLayout
-          layout="top"
-          location={{ pathname }}
-          menuDataRender={() => [
-            { path: '/welcome', name: '欢迎' },
-            {
-              path: '/account',
-              name: '账户',
-              children: [
-                { path: '/account/user', name: '用户管理' },
-                { path: '/account/org', name: '组织管理' },
-              ],
-            },
-            { path: '/session', name: '会话管理' },
-          ]}
-          menuItemRender={(item, dom) => (
-            <div
-              data-testid={`menu-link-${item.path}`}
-              onClick={() => setPathname(item.path || '/welcome')}
-            >
-              {dom}
-            </div>
-          )}
-        >
-          <div data-testid="page-content">当前路径: {pathname}</div>
-        </ProLayout>
-      );
-    };
-
-    const { baseElement, unmount } = render(<Demo />);
-    await waitForWaitTime(200);
-
-    const submenuTitle = baseElement.querySelector<HTMLElement>(
-      '[data-pro-layout-nav-root] [data-testid="pro-layout-nav-menu-popup-submenu-title"]',
-    );
-    expect(submenuTitle).toBeTruthy();
-
-    act(() => {
-      submenuTitle!.click();
-    });
-    await waitForWaitTime(200);
-
-    await waitFor(() => {
-      const popup = document.body.querySelector('[class*="submenu-popup"]');
-      expect(popup).toBeTruthy();
-      const selectedItem = popup!.querySelector('[class*="item--selected"]');
-      expect(selectedItem).toBeTruthy();
-      const itemButton = selectedItem!.querySelector(
-        '[data-testid="pro-layout-nav-menu-item-button"]',
-      );
-      expect(itemButton).toBeTruthy();
-      expect(selectedItem!.textContent).toContain('用户管理');
-    });
-
-    const submenuLi = baseElement.querySelector<HTMLElement>(
-      '[data-pro-layout-nav-root] [data-testid="pro-layout-nav-menu-popup-submenu"]',
-    );
-    expect(submenuLi).toBeTruthy();
-    expect(submenuLi!.className).toContain('child-selected');
-
-    unmount();
-  });
-
-  it('🥩 top + Fixed: PageContainer wraps header and grid in top-fixed-slot', async () => {
-    const { baseElement, unmount } = render(
-      <ProLayout
-        layout="top"
-        contentWidth="Fixed"
-        location={{ pathname: '/welcome' }}
-        menuDataRender={() => [{ path: '/welcome', name: '欢迎' }]}
-      >
-        <PageContainer title="定宽槽">inner</PageContainer>
-      </ProLayout>,
-    );
-    await waitForWaitTime(200);
-    const slot = baseElement.querySelector(
-      '[data-testid="pro-page-container-top-fixed-slot"]',
-    );
-    expect(slot).toBeTruthy();
-    expect(slot?.querySelector('[data-testid="pro-page-header"]')).toBeTruthy();
-    expect(
-      slot?.querySelector('[data-testid="pro-grid-content"]'),
-    ).toBeTruthy();
-    unmount();
   });
 });

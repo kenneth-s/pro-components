@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { useIntl } from '../../../provider';
+import { useFieldIntl as useIntl } from '../../internal/useFieldIntl';
 import {
   isProFieldEditOrUpdateMode,
   isProFieldReadMode,
@@ -15,8 +15,13 @@ export type { FieldImageProps };
  * 数字组件
  */
 const FieldImage = React.forwardRef<
-  any,
-  Parameters<ProFieldFC<FieldImageProps>>[0]
+  unknown,
+  Parameters<
+    ProFieldFC<
+      FieldImageProps,
+      Omit<import('antd').ImageProps, 'placeholder'> | import('antd').InputProps
+    >
+  >[0]
 >(
   (
     {
@@ -68,4 +73,7 @@ const FieldImage = React.forwardRef<
   },
 );
 
-export default FieldImage as ProFieldFC<FieldImageProps>;
+export default FieldImage as ProFieldFC<
+  FieldImageProps,
+  Omit<import('antd').ImageProps, 'placeholder'> | import('antd').InputProps
+>;

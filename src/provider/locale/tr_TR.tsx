@@ -11,6 +11,21 @@ const trTR: ProLocale = {
       confirm: 'Onayla',
       itemUnit: 'Öğeler',
     },
+    compactFilter: {
+      placeholder: 'Filtre koşulları eklemek için buraya tıklayın',
+      add: 'Filtre ekle',
+      expandAll: 'Tümünü görüntüle',
+      noMore: 'Başka filtre koşulu yok',
+      confirm: 'Tamam',
+      cancel: 'İptal',
+      selectAll: 'Tümünü seç',
+      clear: 'Temizle',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'Önerilen',
+    },
   },
   tableForm: {
     search: 'Filtrele',
@@ -73,6 +88,10 @@ const trTR: ProLocale = {
   switch: {
     open: 'açık',
     close: 'Kapalı',
+  },
+  captcha: {
+    getCaptcha: 'Doğrulama kodu al',
+    retryAfter: '{count} sn sonra tekrar dene',
   },
 };
 

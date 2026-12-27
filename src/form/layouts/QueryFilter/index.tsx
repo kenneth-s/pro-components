@@ -2,12 +2,16 @@ import RcResizeObserver from '@rc-component/resize-observer';
 import { useControlledState } from '@rc-component/util';
 import type { ColProps, FormItemProps, RowProps } from 'antd';
 import { Col, ConfigProvider, Form, Row, theme } from 'antd';
-import type { FormInstance, FormProps } from 'antd/lib/form/Form';
+import type { FormInstance, FormProps } from 'antd';
 import { clsx } from 'clsx';
 import type { ReactElement } from 'react';
 import React, { useCallback, useContext, useMemo, useState } from 'react';
 import { ProProvider, useIntl } from '../../../provider';
 import { isBrowser, useRefFunction } from '../../../utils';
+import {
+  BREAKPOINT_ASC,
+  fillResponsiveConfig,
+} from '../../../utils/responsive';
 import type { CommonFormProps } from '../../BaseForm';
 import { BaseForm } from '../../BaseForm';
 import type { ActionsProps } from './Actions';
@@ -35,6 +39,7 @@ type BreakpointsConfig = {
 
 /** 从 antd 设计 token 获取断点配置，与 Grid 响应式布局保持一致 */
 const getBreakpointsConfig = (token: {
+  screenXSMin?: number;
   screenSMMin?: number;
   screenMDMin?: number;
   screenLGMin?: number;
@@ -43,13 +48,17 @@ const getBreakpointsConfig = (token: {
 }): BreakpointsConfig => {
   const defaultToken = theme.getDesignToken();
   const t = { ...defaultToken, ...token };
+  // #9131 断点键与 antd 栅格对齐：每个档位取「本档」的最小宽度 token，
+  // 用户定制 screenXLMin/screenXXLMin 等按预期影响对应档位。
+  // 判断式为 `width < min + 16`（16 = 2 × 8px gutter 补偿），
+  // 即每档生效区间为 [min+16, 下一档 min+16)
   const bp = {
-    xs: t.screenSMMin ?? 576,
-    sm: t.screenMDMin ?? 768,
-    md: t.screenLGMin ?? 992,
-    lg: t.screenXLMin ?? 1200,
-    xl: t.screenXXLMin ?? 1600,
-    xxl: Infinity,
+    xs: t.screenXSMin ?? 480,
+    sm: t.screenSMMin ?? 576,
+    md: t.screenMDMin ?? 768,
+    lg: t.screenLGMin ?? 992,
+    xl: t.screenXLMin ?? 1200,
+    xxl: t.screenXXLMin ?? 1600,
   } as const;
 
   return {
@@ -78,7 +87,7 @@ const getBreakpointsConfig = (token: {
  * @param width
  * @param breakpointsConfig 从 theme.useToken() 获取，支持 ConfigProvider 主题定制
  */
-const getSpanConfig = (
+export const getSpanConfig = (
   layout: FormProps['layout'],
   width: number,
   span: SpanConfig | undefined,
@@ -92,11 +101,18 @@ const getSpanConfig = (
   }
 
   const { breakpoints, configSpanBreakpoints } = breakpointsConfig;
-  const spanConfig: (string | number)[][] = span
-    ? (['xs', 'sm', 'md', 'lg', 'xl', 'xxl'] as const).map((key) => [
+
+  // Partial span 按断点向前填充，支持只写 { md: 8, xl: 6 }
+  const normalizedSpan =
+    span && typeof span === 'object' ? fillResponsiveConfig(span) : undefined;
+
+  const spanConfig: (string | number)[][] = normalizedSpan
+    ? BREAKPOINT_ASC.map((key) => [
         configSpanBreakpoints[key],
-        24 / (span as Record<string, number>)[key],
-        'horizontal',
+        24 / normalizedSpan[key],
+        // #8836:响应式 span 对象不应强制改写布局方向,
+        // 尊重用户显式传入的 layout(vertical 保持 vertical)
+        layout || 'horizontal',
       ])
     : breakpoints[(layout as 'default') || 'default'];
 
@@ -106,8 +122,11 @@ const getSpanConfig = (
 
   if (!breakPoint) {
     return {
-      span: 8,
-      layout: 'horizontal',
+      // xxl 之后没有更多断点：优先使用 xxl 档的列数配置，未配置时默认一行 3 列
+      span: spanConfig?.[spanConfig.length - 1]
+        ? 24 / (spanConfig[spanConfig.length - 1][1] as number)
+        : 8,
+      layout: layout || 'horizontal',
     };
   }
   return {
@@ -118,14 +137,14 @@ const getSpanConfig = (
 
 export type SpanConfig =
   | number
-  | {
+  | Partial<{
       xs: number;
       sm: number;
       md: number;
       lg: number;
       xl: number;
       xxl: number;
-    };
+    }>;
 
 export type BaseQueryFilterProps = Omit<
   ActionsProps,
@@ -171,8 +190,10 @@ export type BaseQueryFilterProps = Omit<
    * @example 配置一行3个
    * span={8}
    *
-   * @example 根据屏幕宽度配置
-   * span={xs: 24, sm: 12, md: 8, lg: 6, xl: 6, xxl: 6}
+   * @example 根据屏幕宽度配置（可只传部分断点，未写的档位会按 antd 规则向前填充）
+   * span={{ xs: 24, sm: 12, md: 8, lg: 6, xl: 6, xxl: 6 }}
+   * @example 只覆盖中大屏
+   * span={{ md: 8, xl: 6 }}
    * */
   span?: SpanConfig;
 
@@ -236,13 +257,11 @@ export type BaseQueryFilterProps = Omit<
 };
 
 export type QueryFilterProps<
-  T = Record<string, any>,
-  U = Record<string, any>,
-> = Omit<FormProps<T>, 'onFinish'> &
+  T = Record<string, unknown>,
+  U = Record<string, unknown>,
+> = Omit<FormProps<T>, 'onFinish' | 'onReset'> &
   CommonFormProps<T, U> &
-  BaseQueryFilterProps & {
-    onReset?: (values: T) => void;
-  };
+  BaseQueryFilterProps;
 
 const QueryFilterContent: React.FC<{
   defaultCollapsed: boolean;
@@ -252,11 +271,11 @@ const QueryFilterContent: React.FC<{
   searchText?: string;
   searchGutter?: RowProps['gutter'];
   split?: boolean;
-  form: FormInstance<any>;
+  form: FormInstance;
   items: React.ReactNode[];
   submitter?: React.JSX.Element | false;
   showLength: number;
-  collapseRender: QueryFilterProps<any>['collapseRender'];
+  collapseRender: QueryFilterProps<unknown>['collapseRender'];
   spanSize: {
     span: number;
     layout: FormProps['layout'];
@@ -333,7 +352,7 @@ const QueryFilterContent: React.FC<{
         submitText: searchText,
       },
       render: optionRender
-        ? (_: any, dom: React.ReactNode[]) =>
+        ? (_: unknown, dom: React.ReactNode[]) =>
             optionRender(
               {
                 ...props,
@@ -349,15 +368,14 @@ const QueryFilterContent: React.FC<{
   }, [props, resetText, searchText, optionRender]);
 
   // 通过纯函数计算布局信息，消除组件渲染阶段的命令式 let 变量
-  const { processedList, totalSpan, totalSize, lastRowUsedSpan } =
-    processQueryFilterItems({
-      items,
-      spanSize,
-      collapsed,
-      showLength,
-      preserve: props.preserve,
-      ignoreRules: props.ignoreRules,
-    });
+  const { processedList, lastRowUsedSpan } = processQueryFilterItems({
+    items,
+    spanSize,
+    collapsed,
+    showLength,
+    preserve: props.preserve,
+    ignoreRules: props.ignoreRules,
+  });
 
   // 渲染 Col 列表：根据 processedList 生成带 split 线的布局
   let renderSpan = 0;
@@ -400,7 +418,7 @@ const QueryFilterContent: React.FC<{
   const hiddenNum =
     showHiddenNum && processedList.filter((item) => item.hidden).length;
 
-  const needCollapseRender = totalSpan >= 24 && totalSize > showLength;
+  const needCollapseRender = processedList.length > showLength;
 
   const offset = calcSubmitterOffset(
     lastRowUsedSpan,
@@ -451,7 +469,9 @@ const QueryFilterContent: React.FC<{
 
 const defaultWidth = isBrowser() ? document?.body?.clientWidth : 1024;
 
-function QueryFilter<T = Record<string, any>>(props: QueryFilterProps<T>) {
+function QueryFilter<T = Record<string, unknown>>(
+  props: QueryFilterProps<T>,
+): React.JSX.Element {
   const {
     collapsed: controlCollapsed,
     layout,
@@ -460,15 +480,15 @@ function QueryFilter<T = Record<string, any>>(props: QueryFilterProps<T>) {
     defaultFormItemsNumber,
     span,
     searchGutter = 24,
-    searchText,
-    resetText,
+    searchText: _searchText,
+    resetText: _resetText,
     optionRender,
     collapseRender,
     onReset,
     onCollapse,
     labelWidth = '80',
     style,
-
+    containerStyle,
     split,
     preserve = true,
     ignoreRules,
@@ -489,6 +509,7 @@ function QueryFilter<T = Record<string, any>>(props: QueryFilterProps<T>) {
   const breakpointsConfig = useMemo(
     () => getBreakpointsConfig(token),
     [
+      token.screenXSMin,
       token.screenSMMin,
       token.screenMDMin,
       token.screenLGMin,
@@ -507,17 +528,13 @@ function QueryFilter<T = Record<string, any>>(props: QueryFilterProps<T>) {
       return defaultFormItemsNumber;
     }
     if (defaultColsNumber !== undefined) {
-      // 折叠为一行，需要处理多行的情况请使用 defaultFormItemsNumber
-      const oneRowControlsNumber = 24 / spanSize.span - 1;
-      return defaultColsNumber > oneRowControlsNumber
-        ? oneRowControlsNumber
-        : defaultColsNumber;
+      return defaultColsNumber;
     }
     return Math.max(1, 24 / spanSize.span - 1);
   }, [defaultColsNumber, defaultFormItemsNumber, spanSize.span]);
 
   /** 计算最大宽度防止溢出换行 */
-  const formItemFixStyle: FormItemProps<any> | undefined = useMemo(() => {
+  const formItemFixStyle: FormItemProps<unknown> | undefined = useMemo(() => {
     if (labelWidth && spanSize.layout !== 'vertical' && labelWidth !== 'auto') {
       return {
         labelCol: {
@@ -549,10 +566,11 @@ function QueryFilter<T = Record<string, any>>(props: QueryFilterProps<T>) {
         <div
           ref={ref}
           className={clsx(`${baseClassName}-container`, hashId)}
-          style={props.containerStyle}
+          style={containerStyle}
         >
           <BaseForm
             isKeyPressSubmit
+            formComponentType="QueryFilter"
             preserve={preserve}
             {...rest}
             className={clsx(baseClassName, hashId, rest.className)}

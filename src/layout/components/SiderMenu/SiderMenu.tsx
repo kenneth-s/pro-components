@@ -1,26 +1,21 @@
+import { StyleContext } from '@ant-design/cssinjs';
 import type { AvatarProps, SiderProps } from 'antd';
-import { Avatar, ConfigProvider, Layout, Space, theme } from 'antd';
+import { Avatar, ConfigProvider, Layout, Menu, Space } from 'antd';
 import { clsx } from 'clsx';
 import type { CSSProperties, FC, ReactNode } from 'react';
 import React, { useContext, useMemo } from 'react';
 import type { GenerateStyle } from '../../../provider';
 import { ProProvider } from '../../../provider';
-import { defaultSettings } from '../../defaultSettings';
 import type { WithFalse } from '../../typing';
 import { AppsLogoComponents, defaultRenderLogo } from '../AppsLogoComponents';
 import type { AppItemProps, AppListProps } from '../AppsLogoComponents/types';
 import { CollapsedIcon } from '../CollapsedIcon';
 import type { HeaderViewProps } from '../Header';
+import { getLayoutStyle } from '../layoutStyle';
 import type { BaseMenuProps } from './BaseMenu';
 import { BaseMenu } from './BaseMenu';
-import { ProLayoutNavMenu } from './ProLayoutNavMenu';
-import {
-  getProLayoutSiderCssVarsStyle,
-  useStyle as useBaseMenuStyle,
-} from './style/menu';
 import type { SiderMenuToken } from './style/stylish';
 import { useStylish } from './style/stylish';
-import type { NavMenuNode } from './types';
 
 const _SafetyWarningProvider: FC<{ children: ReactNode }> = React.memo(
   (props) => {
@@ -46,7 +41,7 @@ export const renderLogoAndTitle = (
   props: SiderMenuProps,
   renderKey: HeaderRenderKey = 'menuHeaderRender',
 ): React.ReactNode => {
-  const { logo, title } = props;
+  const { logo, title, layout } = props;
   const renderFunction = props[renderKey as 'menuHeaderRender'];
   if (renderFunction === false) {
     return null;
@@ -65,6 +60,7 @@ export const renderLogoAndTitle = (
   if (props.isMobile) {
     return null;
   }
+  if (layout === 'mix' && renderKey === 'menuHeaderRender') return false;
   if (props.collapsed) {
     return <a key="title">{logoDom}</a>;
   }
@@ -77,10 +73,6 @@ export const renderLogoAndTitle = (
 };
 
 export type SiderMenuProps = {
-  /** 与 ProLayout 一致的类名前缀，如 `ant-pro-layout` */
-  prefixCls?: string;
-  /** 传给 antd Sider 的 theme */
-  theme?: SiderProps['theme'];
   /** 品牌logo的标识 */
   logo?: React.ReactNode;
   /** 相关品牌的列表 */
@@ -112,12 +104,6 @@ export type SiderMenuProps = {
   actionsRender?: WithFalse<
     (props: HeaderViewProps) => React.ReactNode[] | React.ReactNode
   >;
-  /**
-   * @name 控制 actions/avatar 渲染位置
-   * - `'sider'`（默认）：渲染在侧边栏底部
-   * - `'header'`：渲染在顶部 header 中
-   */
-  actionsPlacement?: 'header' | 'sider';
   /**
    * @name  菜单 logo 和 title 区域的渲染
    *
@@ -216,6 +202,7 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
     fixSiderbar,
     menuFooterRender,
     onCollapse,
+    theme,
     siderWidth,
     isMobile,
     onMenuHeaderClick,
@@ -230,69 +217,48 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
     avatarProps,
 
     actionsRender,
-    actionsPlacement = 'sider',
-    splitMenus,
     onOpenChange,
     stylish,
     logoStyle,
   } = props;
-  const { getPrefixCls, theme: antdThemeConfig } = useContext(
-    ConfigProvider.ConfigContext,
-  );
-  const resolvedPrefixCls = prefixCls ?? getPrefixCls('pro');
-  const { hashId: hashIdFromProvider, token: proToken } =
-    useContext(ProProvider);
-  const { token: antdToken } = theme.useToken();
-  const hashId = hashIdFromProvider ?? '';
+  const { hashId, token, styleToken } = useContext(ProProvider);
+  const { layer } = useContext(StyleContext);
+  const { theme: themeConfig } = useContext(ConfigProvider.ConfigContext);
+  const fixed = fixSiderbar && !isMobile;
+  const offset =
+    layout === 'mix' ? token.layout?.header?.heightLayoutHeader || 56 : 0;
   const showSiderExtraDom = useMemo(() => {
     if (isMobile) return false;
+    if (layout === 'mix') return false;
     return true;
-  }, [isMobile]);
+  }, [isMobile, layout]);
 
-  const baseClassName = `${resolvedPrefixCls}-sider`;
-  const linkMenuBaseClassName = `${resolvedPrefixCls}-base-menu-sider`;
-  useBaseMenuStyle(linkMenuBaseClassName, 'vertical');
+  const baseClassName = `${prefixCls}-sider`;
 
-  const siderCssVarsStyle = useMemo(
-    () => getProLayoutSiderCssVarsStyle(proToken?.layout, antdToken),
-    [proToken?.layout, antdToken],
+  // 收起的宽度，从 menu 配置中读取，默认为 64
+  const collapsedWidth = props.menu?.collapsedWidth ?? 64;
+
+  // 之所以这样写是为了提升样式优先级，不然会被sider 自带的覆盖掉
+  const stylishClassName = useStylish(
+    `${baseClassName}.${baseClassName}-stylish`,
+    {
+      stylish,
+      proLayoutCollapsedWidth: collapsedWidth,
+    },
   );
-
-  /** antd `Layout.Sider` 的 `theme` 与外层 `ConfigProvider` algorithm 对齐（含 `darkAlgorithm` 时为 dark） */
-  const antdSiderTheme = useMemo((): NonNullable<SiderProps['theme']> => {
-    const alg = antdThemeConfig?.algorithm;
-    if (alg == null) return 'light';
-    const list = Array.isArray(alg) ? alg : [alg];
-    return list.includes(theme.darkAlgorithm) ? 'dark' : 'light';
-  }, [antdThemeConfig?.algorithm]);
-
-  const collapsedWidth =
-    props.menu?.collapsedWidth ?? defaultSettings.menu!.collapsedWidth!;
-
-  useStylish(`${baseClassName}.${baseClassName}-stylish`, {
-    stylish,
-    proLayoutCollapsedWidth: collapsedWidth,
-  });
 
   const siderClassName = clsx(`${baseClassName}`, hashId, {
     [`${baseClassName}-fixed`]: fixSiderbar,
+    [`${baseClassName}-fixed-mix`]:
+      layout === 'mix' && !isMobile && fixSiderbar,
     [`${baseClassName}-collapsed`]: props.collapsed,
     [`${baseClassName}-layout-${layout}`]: layout && !isMobile,
-    [`${baseClassName}-light`]: true,
+    [`${baseClassName}-light`]: theme !== 'dark',
+    [`${baseClassName}-mix`]: layout === 'mix' && !isMobile,
     [`${baseClassName}-stylish`]: !!stylish,
   });
 
-  const hasHeaderTitleRender =
-    'headerTitleRender' in props &&
-    (props as { headerTitleRender?: unknown }).headerTitleRender !== undefined;
-  const headerRenderKey: HeaderRenderKey =
-    props.menuHeaderRender !== undefined
-      ? 'menuHeaderRender'
-      : hasHeaderTitleRender
-        ? 'headerTitleRender'
-        : 'menuHeaderRender';
-
-  const headerDom = renderLogoAndTitle(props, headerRenderKey);
+  const headerDom = renderLogoAndTitle(props);
 
   const extraDom = menuExtraRender && menuExtraRender(props);
 
@@ -302,35 +268,24 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
         <BaseMenu
           {...props}
           key="base-menu"
-          mode="vertical"
+          mode={collapsed && !isMobile ? 'vertical' : 'inline'}
           onOpenChange={onOpenChange}
           style={{
             width: '100%',
-            minWidth: collapsed
-              ? undefined
-              : (siderWidth ?? 240) -
-                (proToken?.layout?.sider?.paddingInlineLayoutMenu ?? 8) * 2,
           }}
           className={clsx(`${baseClassName}-menu`, hashId)}
-          data-testid="pro-layout-sider-menu"
         />
       ),
-    [baseClassName, collapsed, hashId, menuContentRender, onOpenChange, props, siderWidth],
+    [baseClassName, hashId, menuContentRender, onOpenChange, props],
   );
 
-  const linksNavNodes: NavMenuNode[] = (links || []).map((node, index) => ({
-    kind: 'item',
-    key: `link-${index}`,
-    className: `${linkMenuBaseClassName}-link-item`,
-    label: (
-      <span
-        className={clsx(`${baseClassName}-link`, hashId)}
-        data-testid="pro-layout-sider-link"
-      >
-        {node}
-      </span>
-    ),
-  }));
+  const linksMenuItems: import('antd').MenuProps['items'] = (links || []).map(
+    (node, index) => ({
+      className: `${baseClassName}-link`,
+      label: node,
+      key: index,
+    }),
+  );
 
   const menuRenderDom = useMemo(() => {
     return menuContentRender ? menuContentRender(props, menuDom) : menuDom;
@@ -340,10 +295,7 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
     if (!avatarProps) return null;
     const { title, render, ...rest } = avatarProps;
     const dom = (
-      <div
-        className={`${baseClassName}-actions-avatar`}
-        data-testid="pro-layout-sider-actions-avatar"
-      >
+      <div className={`${baseClassName}-actions-avatar`}>
         {rest?.src || rest?.srcSet || rest.icon || rest.children ? (
           <Avatar size={28} {...rest} />
         ) : null}
@@ -368,7 +320,6 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
           collapsed && `${baseClassName}-actions-list-collapsed`,
           hashId,
         ])}
-        data-testid="pro-layout-sider-actions-list"
       >
         {[actionsRender?.(props as HeaderViewProps)]
           .flat(1)
@@ -377,7 +328,6 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
               <div
                 key={index}
                 className={clsx(`${baseClassName}-actions-list-item`, hashId)}
-                data-testid="pro-layout-sider-actions-list-item"
               >
                 {item}
               </div>
@@ -393,10 +343,10 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
         onItemClick={props.itemClick}
         appListRender={props.appListRender}
         appList={props.appList}
-        prefixCls={resolvedPrefixCls}
+        prefixCls={props.prefixCls}
       />
     );
-  }, [props.appList, props.appListRender, resolvedPrefixCls]);
+  }, [props.appList, props.appListRender, props.prefixCls]);
 
   const collapsedDom = useMemo(() => {
     if (collapsedButtonRender === false) return null;
@@ -405,7 +355,7 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
         isMobile={isMobile}
         collapsed={originCollapsed}
         className={`${baseClassName}-collapsed-button`}
-        data-testid="pro-layout-sider-collapsed-button"
+        aria-label={originCollapsed ? 'expand' : 'collapse'}
         onClick={() => {
           onCollapse?.(!originCollapsed);
         }}
@@ -424,7 +374,6 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
 
   /** 操作区域的dom */
   const actionAreaDom = useMemo(() => {
-    if (actionsPlacement === 'header') return null;
     if (!avatarDom && !actionsDom) return null;
 
     return (
@@ -434,22 +383,12 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
           hashId,
           collapsed && `${baseClassName}-actions-collapsed`,
         )}
-        data-testid="pro-layout-sider-actions"
       >
         {avatarDom}
         {actionsDom}
       </div>
     );
-  }, [
-    actionsDom,
-    actionsPlacement,
-    avatarDom,
-    baseClassName,
-    collapsed,
-    hashId,
-    isMobile,
-    splitMenus,
-  ]);
+  }, [actionsDom, avatarDom, baseClassName, collapsed, hashId]);
 
   /* Using the useMemo hook to create a CSS class that will hide the menu when the menu is collapsed. */
   const hideMenuWhenCollapsedClassName = useMemo(() => {
@@ -466,7 +405,6 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
     <>
       {headerDom && (
         <div
-          data-testid="pro-layout-sider-logo"
           className={clsx([
             clsx(`${baseClassName}-logo`, hashId, {
               [`${baseClassName}-logo-collapsed`]: collapsed,
@@ -487,33 +425,31 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
             !headerDom && `${baseClassName}-extra-no-logo`,
             hashId,
           ])}
-          data-testid="pro-layout-sider-extra"
         >
           {extraDom}
         </div>
       )}
       <div
-        className={clsx(`${baseClassName}-menu-scroll`, hashId)}
-        data-testid="pro-layout-sider-menu-content"
+        className={clsx(`${baseClassName}-scroll`, hashId)}
+        style={{
+          flex: 1,
+          overflowY: 'auto',
+          overflowX: 'hidden',
+        }}
       >
         {menuRenderDom}
       </div>
       <SiderContext.Provider value={{}}>
         {links ? (
-          <div
-            className={clsx(`${baseClassName}-links`, hashId)}
-            data-testid="pro-layout-sider-links"
-          >
-            <ProLayoutNavMenu
-              baseClassName={linkMenuBaseClassName}
-              hashId={hashId}
-              mode="vertical"
-              collapsed={collapsed}
+          <div className={clsx(`${baseClassName}-links`, hashId)}>
+            <Menu
+              inlineIndent={16}
+              className={clsx(`${baseClassName}-link-menu`, hashId)}
               selectedKeys={[]}
               openKeys={[]}
-              nodes={linksNavNodes}
-              className={clsx(`${baseClassName}-link-menu`, hashId)}
-              data-testid="pro-layout-sider-link-menu"
+              theme={theme}
+              mode="inline"
+              items={linksMenuItems}
             />
           </div>
         ) : null}
@@ -525,7 +461,6 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
               hashId,
               { [`${baseClassName}-footer-collapsed`]: collapsed },
             ])}
-            data-testid="pro-layout-sider-footer"
           >
             {menuFooterDom}
           </div>
@@ -534,12 +469,11 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
     </>
   );
 
-  return (
+  return stylishClassName.wrapSSR(
     <>
-      {fixSiderbar && !isMobile && !hideMenuWhenCollapsedClassName && (
+      {fixed && !hideMenuWhenCollapsedClassName && (
         <div
           style={{
-            ...siderCssVarsStyle,
             width: collapsed ? collapsedWidth : siderWidth,
             overflow: 'hidden',
             flex: `0 0 ${collapsed ? collapsedWidth : siderWidth}px`,
@@ -562,19 +496,44 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
         }}
         collapsedWidth={collapsedWidth}
         data-testid="pro-layout-sider"
-        style={{ ...siderCssVarsStyle, ...style }}
-        theme={antdSiderTheme}
+        // Keep the desktop sider out of flow when the spacer reserves its width.
+        style={
+          layer || themeConfig?.zeroRuntime
+            ? {
+                ...getLayoutStyle(
+                  {
+                    background: token.layout?.sider?.colorMenuBackground,
+                    ...(fixed
+                      ? {
+                          position: 'fixed',
+                          insetBlockStart: offset,
+                          height: offset ? `calc(100% - ${offset}px)` : '100%',
+                        }
+                      : {}),
+                  },
+                  stylish,
+                  styleToken ?? token,
+                  baseClassName,
+                  collapsedWidth,
+                ),
+                ...style,
+              }
+            : style
+        }
+        theme={theme}
         width={siderWidth}
         className={clsx(siderClassName, hashId, hideMenuWhenCollapsedClassName)}
       >
         {hideMenuWhenCollapsedClassName ? (
           <div
             className={clsx(`${baseClassName}-hide-when-collapsed`, hashId)}
-            data-testid="pro-layout-sider-hide-when-collapsed"
             style={{
               height: '100%',
               width: '100%',
               opacity: hideMenuWhenCollapsedClassName ? 0 : 1,
+              pointerEvents: hideMenuWhenCollapsedClassName
+                ? 'none'
+                : undefined,
             }}
           >
             {menuDomItems}
@@ -584,7 +543,7 @@ const SiderMenu: React.FC<SiderMenuProps & PrivateSiderMenuProps> = (props) => {
         )}
         {collapsedDom}
       </Sider>
-    </>
+    </>,
   );
 };
 

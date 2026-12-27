@@ -1,18 +1,12 @@
-import type { GetRef, SelectProps } from 'antd';
+import type { RequestOptionsType } from '../../../utils/typing';
+import type { GetRef } from 'antd';
 import { Select, Spin } from 'antd';
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { IntlType } from '../../../provider';
-import type { RequestOptionsType } from '../../../utils';
-import type { ProFieldFC } from '../../types';
 import SearchSelect from './SearchSelect';
-import type { FieldSelectProps } from './types';
+import type { IndexedOption, SelectFieldProps } from './types';
 
-export type FieldSelectFullProps = FieldSelectProps &
-  Pick<SelectProps, 'fieldNames' | 'style' | 'className'>;
-
-export type FieldSelectSearchEditProps = Parameters<
-  ProFieldFC<FieldSelectFullProps>
->[0] & {
+export type FieldSelectSearchEditProps = SelectFieldProps & {
   intl: IntlType;
   loading: boolean;
   options: RequestOptionsType[];
@@ -34,8 +28,48 @@ export function FieldSelectSearchEdit(props: FieldSelectSearchEditProps) {
     fetchData,
     resetData,
     inputRef,
+    fetchDataOnSearch,
     ...rest
   } = props;
+
+  const normalizedOptions = useMemo(() => {
+    const currentValue = fieldProps?.value;
+    const selectedNumericValues = new Set(
+      (Array.isArray(currentValue) ? currentValue : [currentValue]).filter(
+        (value): value is number => typeof value === 'number',
+      ),
+    );
+    if (!selectedNumericValues.size) return options;
+
+    const valueKey = fieldProps?.fieldNames?.value ?? 'value';
+    const childrenKey = fieldProps?.fieldNames?.options ?? 'options';
+    const normalize = (items: IndexedOption[]): IndexedOption[] => {
+      const numericValues = new Set(
+        items
+          .map((item) => item[valueKey])
+          .filter((value): value is number => typeof value === 'number'),
+      );
+      return items.map((item) => {
+        const rawValue = item[valueKey];
+        const nested = item[childrenKey] ?? item.children;
+        const numericValue = Number(rawValue);
+        const canNormalize =
+          typeof rawValue === 'string' &&
+          rawValue !== '' &&
+          String(numericValue) === rawValue &&
+          selectedNumericValues.has(numericValue) &&
+          !numericValues.has(numericValue);
+        return {
+          ...item,
+          ...(canNormalize ? { [valueKey]: numericValue } : {}),
+          ...(Array.isArray(nested)
+            ? { [childrenKey]: normalize(nested) }
+            : {}),
+        };
+      });
+    };
+    return normalize(options ?? []);
+  }, [fieldProps?.fieldNames, fieldProps?.value, options]);
 
   const dom = (
     <SearchSelect
@@ -55,10 +89,12 @@ export function FieldSelectSearchEdit(props: FieldSelectSearchEditProps) {
       }
       fetchData={fetchData}
       resetData={resetData}
+      hasRemoteRequest={Boolean(rest.request)}
       placeholder={intl.getMessage('tableForm.selectPlaceholder', '请选择')}
       label={label}
-      {...fieldProps}
-      options={options}
+      {...(fieldProps as Partial<React.ComponentProps<typeof SearchSelect>>)}
+      fetchDataOnSearch={fieldProps?.fetchDataOnSearch ?? fetchDataOnSearch}
+      options={normalizedOptions}
     />
   );
 

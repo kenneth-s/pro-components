@@ -11,6 +11,21 @@ const idID: ProLocale = {
       confirm: 'Konfirmasi',
       itemUnit: 'Unit',
     },
+    compactFilter: {
+      placeholder: 'Klik di sini untuk menambah kondisi filter',
+      add: 'Tambah filter',
+      expandAll: 'Lihat semua',
+      noMore: 'Tidak ada kondisi filter lagi',
+      confirm: 'OK',
+      cancel: 'Batal',
+      selectAll: 'Pilih semua',
+      clear: 'Hapus',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'Direkomendasikan',
+    },
   },
   tableForm: {
     search: 'Cari',
@@ -73,6 +88,10 @@ const idID: ProLocale = {
   switch: {
     open: 'buka',
     close: 'tutup',
+  },
+  captcha: {
+    getCaptcha: 'Dapatkan kode verifikasi',
+    retryAfter: 'Coba lagi dalam {count} detik',
   },
 };
 

@@ -1,7 +1,11 @@
 ﻿import type { CascaderProps } from 'antd';
-import React, { useContext } from 'react';
-import { FieldCascader } from '../../../field';
-import { ProConfigProvider } from '../../../provider';
+import React, { useContext, useMemo } from 'react';
+import { FieldCascader } from '../../../field/FieldLoaders';
+import {
+  mergeFormValueTypeMap,
+  type ValueTypeRenderFallback,
+} from '../../../field/ValueTypeToComponent';
+import { ProConfigProvider, ProProvider } from '../../../provider';
 import FieldContext from '../../FieldContext';
 import type {
   ProFormFieldItemProps,
@@ -13,32 +17,39 @@ import ProField from '../Field';
  *
  * @param
  */
+
+const FALLBACK_VALUE_TYPE_MAP: Record<string, ValueTypeRenderFallback> = {
+  cascader: {
+    render: (text, props) => (
+      <FieldCascader
+        {...props}
+        text={text as React.ComponentProps<typeof FieldCascader>['text']}
+        placeholder={props.placeholder as string}
+      />
+    ),
+    formItemRender: (text, props) => (
+      <FieldCascader
+        {...props}
+        text={text as React.ComponentProps<typeof FieldCascader>['text']}
+        placeholder={props.placeholder as string}
+      />
+    ),
+  },
+};
+
 const ProFormCascader: React.ForwardRefRenderFunction<
-  any,
-  ProFormFieldItemProps<CascaderProps<any>> & ProFormFieldRemoteProps
+  unknown,
+  ProFormFieldItemProps<CascaderProps> & ProFormFieldRemoteProps
 > = ({ fieldProps, request, params, proFieldProps, ...rest }, ref) => {
   const context = useContext(FieldContext);
+  const proContext = useContext(ProProvider);
+  const valueTypeMap = useMemo(
+    () =>
+      mergeFormValueTypeMap(proContext.valueTypeMap, FALLBACK_VALUE_TYPE_MAP),
+    [proContext.valueTypeMap],
+  );
   return (
-    <ProConfigProvider
-      valueTypeMap={{
-        cascader: {
-          render: (text, props) => (
-            <FieldCascader
-              {...props}
-              text={text}
-              placeholder={props.placeholder as string}
-            />
-          ),
-          formItemRender: (text, props) => (
-            <FieldCascader
-              {...props}
-              text={text}
-              placeholder={props.placeholder as string}
-            />
-          ),
-        },
-      }}
-    >
+    <ProConfigProvider valueTypeMap={valueTypeMap}>
       <ProField
         valueType="cascader"
         fieldProps={{

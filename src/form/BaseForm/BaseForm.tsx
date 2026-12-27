@@ -23,8 +23,10 @@ import type {
   ProFieldProps,
   ProFormInstanceType,
   ProRequestData,
+  SearchConvertKeyFn,
   SearchTransformKeyFn,
 } from '../../utils';
+import type { ProFieldValueType } from '../../utils/typing';
 import {
   autoFocusToFirstChild,
   conversionMomentValue,
@@ -37,8 +39,8 @@ import {
   useRefFunction,
   useStyle,
 } from '../../utils';
-import type { ProFieldValueType } from '../../utils/typing';
-import { FormListContext } from '../components/List';
+import { useUrlSync } from './useUrlSync';
+import { FormListContext } from '../components/List/FormListContext';
 import FieldContext from '../FieldContext';
 import { GridContext, useGridHelpers } from '../helpers';
 import type {
@@ -49,23 +51,25 @@ import type {
 import { EditOrReadOnlyContext } from './EditOrReadOnlyContext';
 import type { SubmitterProps } from './Submitter';
 import Submitter from './Submitter';
-import { useUrlSync } from './useUrlSync';
+import type { ProFormInstance, ProFormRef, SyncToUrl } from './typing';
 
 const { noteOnce } = warning;
 
-// Define ProFormInstance and ProFormRef
-export type ProFormInstance<T = any> = FormInstance<T> & ProFormInstanceType<T>;
-type ProFormRef<T> = ProFormInstance<T> & {
-  /** 原生 DOM 元素引用 */
-  nativeElement?: HTMLElement;
-  /** 聚焦方法 */
-  focus?: () => void;
+export type { ProFormInstance, ProFormRef, SyncToUrl } from './typing';
+
+type ListConvertValueEntry = {
+  name: NamePath;
+  convertValue: SearchConvertKeyFn;
+  sourceType?: string;
+  targetType?: string;
 };
 
 export type CommonFormProps<
-  T = Record<string, any>,
-  U = Record<string, any>,
+  T = Record<string, unknown>,
+  U = Record<string, unknown>,
 > = {
+  /** 重置后返回经过转换的表单值 */
+  onReset?: (values: T) => void;
   /**
    * @name 自定义提交的配置
    *
@@ -82,7 +86,7 @@ export type CommonFormProps<
    */
   submitter?:
     | SubmitterProps<{
-        form?: FormInstance<any>;
+        form?: FormInstance;
       }>
     | false;
 
@@ -97,6 +101,13 @@ export type CommonFormProps<
    * @name 表单按钮的 loading 状态
    */
   loading?: boolean;
+  /**
+   * @name request 加载期间的自定义渲染
+   * @description 默认渲染居中的 `<Spin />`；传入 Skeleton 等组件可对齐 antd 5.18+ 的加载风格
+   *
+   * @example loadingRender={<Skeleton paragraph={{ rows: 4 }} />}
+   */
+  loadingRender?: React.ReactNode | (() => React.ReactNode);
   /**
    * @name 这是一个可选的属性(onLoadingChange)，它接受一个名为loading的参数，类型为boolean，表示加载状态是否改变。
    * 当loading状态发生变化时，将会调用一个函数，这个函数接受这个loading状态作为参数，并且没有返回值(void)。
@@ -114,13 +125,14 @@ export type CommonFormProps<
    * - formRef.current.nativeElement => `2.29.1+`
    */
   formRef?:
+    | React.RefCallback<ProFormRef<T>>
     | React.MutableRefObject<ProFormRef<T> | undefined>
     | React.RefObject<ProFormRef<T> | undefined>;
 
   /**
    * @name 同步结果到 url 中
    * */
-  syncToUrl?: boolean | ((values: T, type: 'get' | 'set') => T);
+  syncToUrl?: SyncToUrl<T>;
 
   /**
    * @name 当 syncToUrl 为 true，在页面回显示时，以url上的参数为主，默认为false
@@ -130,7 +142,7 @@ export type CommonFormProps<
   /**
    * @name 额外的 url 参数 中
    * */
-  extraUrlParams?: Record<string, any>;
+  extraUrlParams?: Record<string, unknown>;
 
   /**
    * 同步结果到 initialValues,默认为true如果为false，reset的时将会忽略从url上获取的数据
@@ -144,6 +156,10 @@ export type CommonFormProps<
    *
    * @default true
    * @param 要不要值中的 Null 和 undefined
+   * @description
+   * 空字符串不会在 transform 之前被过滤,transform 依然能拿到 `''`,
+   * 便于把「用户清空字段」转换成 null / 业务标记值。
+   * 没有配置 transform 的空字符串字段,依然不会出现在提交结果里。
    */
   omitNil?: boolean;
   /**
@@ -167,7 +183,7 @@ export type CommonFormProps<
    * @name 表单初始化成功，比如布局，label等计算完成
    * @example  (values)=>{ console.log(values) }
    */
-  onInit?: (values: T, form: ProFormInstance<any>) => void;
+  onInit?: (values: T, form: ProFormInstance<T>) => void;
 
   /**
    * @name 发起网络请求的参数
@@ -201,27 +217,31 @@ export type CommonFormProps<
   readonly?: boolean;
 } & ProFormGridConfig;
 
-export type BaseFormProps<T = Record<string, any>, U = Record<string, any>> = {
+export type BaseFormProps<
+  T = Record<string, unknown>,
+  U = Record<string, unknown>,
+> = {
   contentRender?: (
     items: React.ReactNode[],
     submitter: React.ReactElement<SubmitterProps> | undefined,
-    form: FormInstance<any>,
+    form: FormInstance,
   ) => React.ReactNode;
   fieldProps?: FieldProps<unknown>;
   proFieldProps?: ProFieldProps;
-  /** 表单初始化完成，form已经存在，可以进行赋值的操作了 */
-  onInit?: (values: T, form: ProFormInstance<any>) => void;
   formItemProps?: FormItemProps;
   groupProps?: ProFormGroupProps;
-  /** 是否回车提交 */
-  isKeyPressSubmit?: boolean;
   /** Form 组件的类型，内部使用 */
   formComponentType?:
     | 'DrawerForm'
     | 'ModalForm'
     | 'QueryFilter'
-    | 'LightFilter';
-} & Omit<FormProps, 'onFinish'> &
+    | 'LightFilter'
+    | 'CompactFilter';
+  /**
+   * 非当前分步的字段跳过 rules 校验（#9101），内部由 StepsForm 注入
+   */
+  skipFieldRules?: boolean;
+} & Omit<FormProps, 'onFinish' | 'onReset'> &
   CommonFormProps<T, U>;
 
 /**
@@ -238,29 +258,36 @@ const covertFormName = (name?: NamePath) => {
   return [name];
 };
 
-const defaultExtraUrlParams = {} as Record<string, any>;
+const defaultExtraUrlParams = {} as Record<string, unknown>;
 
 /**
  * 构建 ProForm 格式化方法集合，供 formatValues useMemo 与 useImperativeHandle 共用，
  * 消除两处完全相同的 ~80 行重复实现。
  */
-function buildFormatValues(
-  getFormInstance: () => FormInstance<any> | undefined,
+function buildFormatValues<T>(
+  getFormInstance: () => FormInstance | undefined,
   transformKey: (
-    values: any,
+    values: unknown,
     paramsOmitNil: boolean,
     parentKey?: NamePath,
-  ) => any,
+    transformNil?: boolean,
+  ) => unknown,
   omitNil: boolean,
 ) {
   return {
-    getFieldsFormatValue: (allData?: true, omitNilParam?: boolean) => {
+    getFieldsFormatValue: (
+      allData?: true,
+      omitNilParam?: boolean,
+      transformNil?: boolean,
+    ) => {
       const instance = getFormInstance();
       if (!instance) return {};
       const values = instance.getFieldsValue(allData!);
       return transformKey(
         values,
         omitNilParam !== undefined ? omitNilParam : omitNil,
+        undefined,
+        transformNil,
       );
     },
 
@@ -294,6 +321,7 @@ function buildFormatValues(
     getFieldFormatValueObject: (
       paramsNameList?: NamePath,
       omitNilParam?: boolean,
+      transformNil?: boolean,
     ) => {
       const instance = getFormInstance();
       if (!instance) return {};
@@ -309,6 +337,7 @@ function buildFormatValues(
         obj,
         omitNilParam !== undefined ? omitNilParam : omitNil,
         newNameList,
+        transformNil,
       );
     },
 
@@ -327,26 +356,39 @@ function buildFormatValues(
       );
       return transformedKey ?? {};
     },
-  };
+  } as ProFormInstanceType<T>;
 }
 
-function BaseFormComponents<T = Record<string, any>, U = Record<string, any>>(
+function BaseFormComponents<
+  T = Record<string, unknown>,
+  U = Record<string, unknown>,
+>(
   props: BaseFormProps<T, U> & {
     loading: boolean;
     onUrlSyncReset: (
-      finalValues: Record<string, any>,
-      extraUrlParams?: Record<string, any>,
+      finalValues: Record<string, unknown>,
+      extraUrlParams?: Record<string, unknown>,
     ) => void;
-    transformKey: (values: any, omit: boolean, parentKey?: NamePath) => any;
+    formatValue: (
+      values: unknown,
+      omit: boolean,
+      parentKey?: NamePath,
+    ) => unknown;
+    transformKey: (
+      values: unknown,
+      omit: boolean,
+      parentKey?: NamePath,
+    ) => unknown;
   },
 ) {
   const {
     children,
     contentRender,
     submitter,
-    fieldProps,
-    formItemProps,
-    groupProps,
+    fieldProps: _fieldProps,
+    formItemProps: _formItemProps,
+    groupProps: _groupProps,
+    formatValue,
     transformKey,
     formRef: propsFormRef,
     onInit,
@@ -358,7 +400,7 @@ function BaseFormComponents<T = Record<string, any>, U = Record<string, any>>(
     onUrlSyncReset,
     onReset,
     omitNil = true,
-    isKeyPressSubmit,
+    isKeyPressSubmit: _isKeyPressSubmit,
     autoFocusFirstInput = true,
     grid,
     rowProps,
@@ -376,8 +418,8 @@ function BaseFormComponents<T = Record<string, any>, U = Record<string, any>>(
   };
 
   /** 内部持有当前 FormInstance，供 useImperativeHandle 和 submitter 使用 */
-  const formInstanceRef = useRef<ProFormRef<any>>(
-    (form || formInstance) as any,
+  const formInstanceRef = useRef<ProFormRef<T>>(
+    (form || formInstance) as ProFormRef<T>,
   );
 
   /**
@@ -385,23 +427,29 @@ function BaseFormComponents<T = Record<string, any>, U = Record<string, any>>(
    */
   const { RowWrapper } = useGridHelpers({ grid, rowProps });
 
-  const getFormInstance = useRefFunction(() => formInstance);
+  // Always resolve the live instance. Containers such as Modal and Drawer can
+  // destroy and recreate their contents while keeping the public formRef. In
+  // that case, closing over `formInstance` leaves the formatting helpers bound
+  // to the already-destroyed form and makes them return an empty object.
+  const getFormInstance = useRefFunction(() => formInstanceRef.current);
 
   // 消除 formatValues useMemo 与 useImperativeHandle 里的重复实现，统一由 buildFormatValues 生成
   const formatValues = useMemo(
-    () => buildFormatValues(getFormInstance, transformKey, omitNil),
+    () => buildFormatValues<T>(getFormInstance, transformKey, omitNil),
     [omitNil, transformKey, getFormInstance],
   );
 
-  const items = React.Children.toArray(children as any).map((item, index) => {
-    if (index === 0 && React.isValidElement(item) && autoFocusFirstInput) {
-      return autoFocusToFirstChild(
-        item,
-        autoFocusFirstInput,
-      ) as React.ReactElement;
-    }
-    return item;
-  });
+  const items = React.Children.toArray(children as React.ReactNode).map(
+    (item, index) => {
+      if (index === 0 && React.isValidElement(item) && autoFocusFirstInput) {
+        return autoFocusToFirstChild(
+          item,
+          autoFocusFirstInput,
+        ) as React.ReactElement;
+      }
+      return item;
+    },
+  );
 
   /** 计算 props 的对象 */
   const submitterProps: SubmitterProps =
@@ -418,21 +466,39 @@ function BaseFormComponents<T = Record<string, any>, U = Record<string, any>>(
             formInstanceRef.current?.getFieldsValue(),
             omitNil,
           );
-          submitterProps?.onReset?.(finalValues);
-          onReset?.(finalValues);
+          submitterProps?.onReset?.(finalValues as Record<string, unknown>);
+          onReset?.(finalValues as T);
           // 如果 syncToUrl，清空 URL 上对应的参数
-          onUrlSyncReset(finalValues, extraUrlParams);
+          onUrlSyncReset(
+            finalValues as Record<string, unknown>,
+            extraUrlParams,
+          );
         }}
-        submitButtonProps={{
-          loading,
-          ...submitterProps.submitButtonProps,
-        }}
+        submitButtonProps={
+          submitterProps.submitButtonProps === false
+            ? false
+            : {
+                loading,
+                ...submitterProps.submitButtonProps,
+              }
+        }
       />
     );
 
-  const wrapItems = grid ? <RowWrapper>{items}</RowWrapper> : items;
+  // QueryFilter/LightFilter/CompactFilter 的 contentRender 会对 items 做布局计算，
+  // 需要保持数组形态；其他表单仍由 BaseForm 提供 grid Row 容器。
+  const isFilterForm =
+    formComponentType === 'QueryFilter' ||
+    formComponentType === 'LightFilter' ||
+    formComponentType === 'CompactFilter';
+  const wrapItems =
+    grid && !isFilterForm ? <RowWrapper>{items}</RowWrapper> : items;
   const content = contentRender
-    ? contentRender(wrapItems as any, submitterNode, formInstanceRef.current)
+    ? contentRender(
+        wrapItems as React.ReactNode[],
+        submitterNode,
+        formInstanceRef.current,
+      )
     : wrapItems;
 
   const preInitialValues = usePrevious(props.initialValues);
@@ -457,7 +523,7 @@ function BaseFormComponents<T = Record<string, any>, U = Record<string, any>>(
     propsFormRef,
     () => ({
       ...formInstanceRef.current,
-      ...buildFormatValues(
+      ...buildFormatValues<T>(
         () => formInstanceRef.current,
         transformKey,
         omitNil,
@@ -466,25 +532,29 @@ function BaseFormComponents<T = Record<string, any>, U = Record<string, any>>(
     [omitNil, transformKey, propsFormRef],
   );
   useEffect(() => {
-    const finalValues = transformKey(
+    const initialFormValues = formatValue(
       formInstanceRef.current?.getFieldsValue?.(true),
       omitNil,
     );
-    onInit?.(finalValues, {
+    onInit?.(initialFormValues as T, {
       ...formInstanceRef.current,
       ...formatValues,
     });
   }, []);
 
+  const proFormContextValue = useMemo(
+    () => ({ ...formatValues, formRef: formInstanceRef }),
+    [formatValues],
+  );
+  const gridContextValue = useMemo(
+    () => ({ grid, colProps }),
+    [grid, colProps],
+  );
+
   return (
-    <ProFormContext.Provider
-      value={{
-        ...formatValues,
-        formRef: formInstanceRef,
-      }}
-    >
+    <ProFormContext.Provider value={proFormContextValue}>
       <ConfigProvider componentSize={rest.size || componentSize}>
-        <GridContext.Provider value={{ grid, colProps }}>
+        <GridContext.Provider value={gridContextValue}>
           {rest.component !== false && (
             <input
               type="text"
@@ -500,45 +570,45 @@ function BaseFormComponents<T = Record<string, any>, U = Record<string, any>>(
   );
 }
 
-/** 自动的formKey 防止重复 */
-let requestFormCacheId = 0;
-
-export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
-  props: BaseFormProps<T, U>,
-) {
+export function BaseForm<
+  T = Record<string, unknown>,
+  U = Record<string, unknown>,
+>(props: BaseFormProps<T, U>) {
   const {
     extraUrlParams = defaultExtraUrlParams,
     syncToUrl,
     isKeyPressSubmit,
     syncToUrlAsImportant = false,
     syncToInitialValues = true,
-    children,
-    contentRender,
-    submitter,
+    children: _children,
+    contentRender: _contentRender,
+    submitter: _submitter,
     fieldProps,
     proFieldProps,
     formItemProps,
     groupProps,
     dateFormatter = 'string',
     formRef: propsFormRef,
-    onInit,
+    onInit: _onInit,
     form,
     formComponentType,
-    onReset,
-    grid,
-    rowProps,
-    colProps,
+    skipFieldRules,
+    onReset: _onReset,
+    grid: _grid,
+    rowProps: _rowProps,
+    colProps: _colProps,
     omitNil = true,
     request,
     params,
     initialValues,
-    formKey = requestFormCacheId,
-    readonly,
+    formKey,
+    readonly: _readonly,
     onLoadingChange,
     loading: propsLoading,
+    loadingRender,
     ...propRest
   } = props;
-  const formRef = useRef<ProFormRef<any>>({} as any);
+  const formRef = useRef<ProFormRef<T>>({} as ProFormRef<T>);
   const [loading, setLoadingInner] = useControlledState<boolean>(
     false,
     propsLoading,
@@ -575,13 +645,14 @@ export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
 
   const curFormKey = useRef<string>(nanoid());
 
-  useEffect(() => {
-    requestFormCacheId += 1;
-  }, []);
   const [initialData, initialDataLoading] = useFetchData<T, U>({
     request,
     params,
-    proFieldKey: formKey,
+    proFieldKey: formKey ?? curFormKey.current,
+    // Request values are the source of truth for the active params. Returning
+    // to a recently used params value must revalidate instead of restoring a
+    // stale form snapshot from SWR's deduplication window (#8375).
+    dedupingInterval: 0,
   });
 
   const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
@@ -590,7 +661,7 @@ export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
   const { wrapSSR, hashId } = useStyle('ProForm', (token) => {
     return {
       [`.${prefixCls}`]: {
-        [`> div:not(${token.proComponentsCls}-form-light-filter)`]: {
+        [`> div:not(${token.proComponentsCls}-form-light-filter):not(${token.proComponentsCls}-form-compact-filter)`]: {
           '.pro-field': {
             maxWidth: '100%',
             '@media screen and (max-width: 575px)': {
@@ -647,9 +718,99 @@ export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
     >
   >({});
 
+  const listConvertValueRef = useRef(new Map<string, ListConvertValueEntry>());
+
+  useEffect(() => {
+    const getValueType = (value: unknown) =>
+      Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
+    const convertOne = (
+      entry: ListConvertValueEntry,
+      value: unknown,
+      allValues: unknown,
+    ) => {
+      const valueType = getValueType(value);
+      if (
+        entry.sourceType !== entry.targetType &&
+        valueType === entry.targetType
+      ) {
+        return value;
+      }
+      const converted = entry.convertValue(
+        value,
+        entry.name,
+        allValues as Record<string, unknown>,
+      );
+      entry.sourceType = valueType;
+      entry.targetType = getValueType(converted);
+      return converted;
+    };
+
+    const patchInstance = (instance?: FormInstance) => {
+      if (!instance?.setFieldsValue || !instance?.setFieldValue) return;
+
+      const originalSetFieldsValue = instance.setFieldsValue;
+      const originalSetFieldValue = instance.setFieldValue;
+      const setFieldsValue: FormInstance['setFieldsValue'] = (values) => {
+        let nextValues = values;
+        listConvertValueRef.current.forEach((entry) => {
+          const incomingValue = get(values, entry.name as (string | number)[]);
+          if (incomingValue === undefined) return;
+          const converted = convertOne(entry, incomingValue, {
+            ...instance.getFieldsValue(true),
+            ...values,
+          });
+          if (!Object.is(converted, incomingValue)) {
+            nextValues = namePathSet(
+              { ...nextValues },
+              entry.name as (string | number)[],
+              converted,
+            );
+          }
+        });
+        originalSetFieldsValue.call(instance, nextValues);
+      };
+      const setFieldValue: FormInstance['setFieldValue'] = (
+        fieldName,
+        value,
+      ) => {
+        const nameKey = JSON.stringify([fieldName].flat(1));
+        const entry = listConvertValueRef.current.get(nameKey);
+        const converted = entry
+          ? convertOne(entry, value, instance.getFieldsValue(true))
+          : value;
+        originalSetFieldValue.call(instance, fieldName, converted);
+      };
+
+      instance.setFieldsValue = setFieldsValue;
+      instance.setFieldValue = setFieldValue;
+      return () => {
+        if (instance.setFieldsValue === setFieldsValue) {
+          instance.setFieldsValue = originalSetFieldsValue;
+        }
+        if (instance.setFieldValue === setFieldValue) {
+          instance.setFieldValue = originalSetFieldValue;
+        }
+      };
+    };
+
+    const instances = [formRef.current, form].filter(
+      (instance, index, allInstances): instance is FormInstance =>
+        !!instance && allInstances.indexOf(instance) === index,
+    );
+    const cleanups = instances.map(patchInstance);
+    return () => {
+      cleanups.forEach((cleanup) => cleanup?.());
+    };
+  }, [form]);
+
   /** 使用 callback 的类型 */
   const transformKey = useRefFunction(
-    (values: any, paramsOmitNil: boolean, parentKey?: NamePath) => {
+    (
+      values: unknown,
+      paramsOmitNil: boolean,
+      parentKey?: NamePath,
+      transformNil?: boolean,
+    ) => {
       if (!values || typeof values !== 'object') {
         return values;
       }
@@ -661,8 +822,27 @@ export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
           fieldsValueType.current,
           paramsOmitNil,
           parentKey,
+          // #9780:把 transform 配置树传给清洗环节,
+          // 配置了 transform 的字段即使是空字符串也要保留,交给 transform 决定最终提交什么。
+          transformKeyRef.current,
         ),
         transformKeyRef.current,
+        // #8044:键转换环节同样尊重 omitNil,false 时保留 null 字段
+        paramsOmitNil,
+        transformNil,
+      );
+    },
+  );
+
+  const formatValue = useRefFunction(
+    (values: unknown, paramsOmitNil: boolean, parentKey?: NamePath) => {
+      if (!values || typeof values !== 'object') return values;
+      return conversionMomentValue(
+        values,
+        dateFormatter,
+        fieldsValueType.current,
+        paramsOmitNil,
+        parentKey,
       );
     },
   );
@@ -677,33 +857,23 @@ export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
     return undefined;
   }, [formComponentType]);
 
+  const submittingRef = useRef(false);
   const onFinish = useRefFunction(async () => {
     // 没设置 onFinish 就不执行
     if (!propRest.onFinish) return;
     // 防止重复提交
-    if (loading) return;
+    if (loading || submittingRef.current) return;
+    submittingRef.current = true;
     try {
       setLoading(true);
       const finalValues = formRef?.current?.getFieldsFormatValue?.() || {};
-      const response = propRest.onFinish(finalValues);
-      let responseResult: any;
-      if (
+      const response = propRest.onFinish(finalValues as T);
+      const responseResult =
         response &&
         typeof response === 'object' &&
         typeof response.then === 'function'
-      ) {
-        try {
-          responseResult = await response;
-        } catch (error) {
-          // Promise 被拒绝时重置 loading 并向上抛出，不同步 URL
-          setLoading(false);
-          throw error;
-        }
-        setLoading(false);
-      } else {
-        responseResult = response;
-        setLoading(false);
-      }
+          ? await response
+          : response;
       // 仅在 onFinish 返回 truthy 时才同步 URL，失败时不更新
       if (responseResult) {
         const allFieldKeys = Object.keys(
@@ -712,6 +882,13 @@ export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
         onUrlSyncFinish(finalValues, allFieldKeys, extraUrlParams);
       }
     } catch (error) {
+      // #9019 不再静默吞掉 onFinish 的异常：
+      // 保留错误可见性（console.error），同时避免 async 事件回调里 re-throw
+      // 造成的 unhandled rejection（会中断用户页面）。若需要感知失败，
+      // 推荐在 onFinish 内部自行 try/catch。
+      console.error('[ProForm] onFinish error:', error);
+    } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   });
@@ -721,7 +898,84 @@ export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
     return formRef.current;
   }, [!initialData]);
 
+  const requestInitialValues = syncToUrlAsImportant
+    ? {
+        ...initialValues,
+        ...initialData,
+        ...urlParamsMergeInitialValues,
+      }
+    : {
+        ...urlParamsMergeInitialValues,
+        ...initialValues,
+        ...initialData,
+      };
+
+  const applyRecordValues = useRefFunction(
+    (values: Record<string, unknown>) => {
+      const instance = formRef.current;
+      if (!instance?.setFieldsValue) return;
+      // setFieldsValue merges objects recursively. Clear the previous roots first
+      // so omitted nested fields cannot survive a switch to another record.
+      type FormValues = Parameters<typeof instance.setFieldsValue>[0];
+      const previousKeys = Object.keys(instance.getFieldsValue(true) || {});
+      if (previousKeys.length) {
+        instance.setFieldsValue(
+          Object.fromEntries(
+            previousKeys.map((key) => [key, undefined]),
+          ) as FormValues,
+        );
+      }
+      instance.setFieldsValue(values as FormValues);
+    },
+  );
+
+  useEffect(() => {
+    if (request && initialData) applyRecordValues(requestInitialValues);
+  }, [initialData, applyRecordValues]);
+
+  /**
+   * #8834/#9165:antd Form 的 initialValues 只在首次初始化时生效,
+   * ModalForm/DrawerForm 复用 form 实例多次打开时,新的 initialValues
+   * 不会覆盖 store 里的旧值。这里在 initialValues 引用变化时主动同步,
+   * 同步前清掉旧字段,避免上一个记录的遗漏字段泄漏到本次会话。
+   * 仅在非 request 场景生效(request 由上面的 effect 负责),
+   * 且 form 已挂载后才开始同步(首次初始化交给 antd)。
+   */
+  const prevPropsInitialValuesRef = useRef<typeof initialValues | undefined>(
+    initialValues,
+  );
+  const initialValuesEffectMountedRef = useRef(false);
+  useEffect(() => {
+    if (!initialValuesEffectMountedRef.current) {
+      // 首次渲染:记录后跳过,交给 antd initialValues 初始化
+      initialValuesEffectMountedRef.current = true;
+      prevPropsInitialValuesRef.current = initialValues;
+      return;
+    }
+    if (
+      request ||
+      (formComponentType !== 'ModalForm' && formComponentType !== 'DrawerForm')
+    ) {
+      prevPropsInitialValuesRef.current = initialValues;
+      return;
+    }
+    if (isDeepEqualReact(prevPropsInitialValuesRef.current, initialValues)) {
+      return;
+    }
+    prevPropsInitialValuesRef.current = initialValues;
+    applyRecordValues(initialValues || {});
+  }, [formComponentType, initialValues, request, applyRecordValues]);
+
   if (request && initialDataLoading) {
+    if (loadingRender !== undefined) {
+      return (
+        <>
+          {typeof loadingRender === 'function'
+            ? loadingRender()
+            : loadingRender}
+        </>
+      );
+    }
     return (
       <div style={{ paddingTop: 50, paddingBottom: 50, textAlign: 'center' }}>
         <Spin />
@@ -739,37 +993,79 @@ export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
         {/* // 增加国际化的能力，与 table 组件可以统一 */}
         <FieldContext.Provider
           value={{
-            formRef,
+            formRef: formRef as React.MutableRefObject<ProFormRef>,
             fieldProps,
             proFieldProps,
             formItemProps,
             groupProps,
             formComponentType,
+            skipFieldRules,
             getPopupContainer,
             formKey: curFormKey.current,
             setFieldValueType: (
               name,
-              { valueType = 'text', dateFormat, transform },
+              { valueType = 'text', dateFormat, convertValue, transform },
             ) => {
               if (!Array.isArray(name)) return;
+
+              if (valueType === 'formList') {
+                const nameKey = JSON.stringify(name);
+                if (convertValue) {
+                  listConvertValueRef.current.set(nameKey, {
+                    name,
+                    convertValue,
+                  });
+                } else {
+                  listConvertValueRef.current.delete(nameKey);
+                }
+              }
 
               // Store transform function in the correct nested structure
               if (transform) {
                 transformKeyRef.current = namePathSet(
                   transformKeyRef.current,
                   name,
-                  transform,
+                  convertValue
+                    ? (
+                        value: unknown,
+                        namePath: string[],
+                        allValues: unknown,
+                      ) => {
+                        let convertedValue = value;
+                        try {
+                          convertedValue = convertValue(
+                            value,
+                            namePath,
+                            formRef.current?.getFieldsValue?.(true) ??
+                              allValues,
+                          );
+                        } catch {
+                          // The form store may already contain the component
+                          // value after user interaction (#9285).
+                        }
+                        return transform(
+                          convertedValue,
+                          namePath,
+                          allValues as Record<string, unknown>,
+                        );
+                      }
+                    : transform,
                 );
               }
 
-              fieldsValueType.current = namePathSet(
-                fieldsValueType.current,
-                name,
-                {
-                  valueType,
-                  dateFormat,
-                },
-              );
+              // formList is a container. Registering metadata at its path
+              // would overwrite the nested field metadata registered by its
+              // children (for example detailList.0.deliveryDate).
+              if (valueType !== 'formList') {
+                fieldsValueType.current = namePathSet(
+                  fieldsValueType.current,
+                  name,
+                  {
+                    valueType,
+                    dateFormat,
+                  },
+                );
+              }
             },
           }}
         >
@@ -783,12 +1079,16 @@ export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
               }}
               autoComplete="off"
               form={form}
+              // 默认注入唯一 form name：antd Form.Item 会以 `${name}_${field}` 生成 input id，
+              // 页面出现多个 ProForm（或同名 ProFormText）时避免 id 重复（#9144）。
+              // 用户显式传入的 name 在 propRest 展开中优先级更高。
+              name={curFormKey.current}
               {...omit(propRest, [
                 'ref',
                 'labelWidth',
                 'autoFocusFirstInput',
                 'rootClassName',
-              ] as any[])}
+              ] as (keyof typeof propRest)[])}
               ref={(instance) => {
                 if (!formRef.current) return;
                 formRef.current.nativeElement = instance?.nativeElement;
@@ -801,23 +1101,19 @@ export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
                 };
               }}
               // 组合 urlParamsMergeInitialValues 和 initialValues
-              initialValues={
-                syncToUrlAsImportant
-                  ? {
-                      ...initialValues,
-                      ...initialData,
-                      ...urlParamsMergeInitialValues,
-                    }
-                  : {
-                      ...urlParamsMergeInitialValues,
-                      ...initialValues,
-                      ...initialData,
-                    }
-              }
+              initialValues={requestInitialValues}
               onValuesChange={(changedValues, values) => {
+                // Empty fields stay in the values, but their transform only runs
+                // when it would on submit: with omitNil they are dropped before
+                // transform, so transform never gets null / undefined (#9802).
                 propRest?.onValuesChange?.(
-                  transformKey(changedValues, !!omitNil),
-                  transformKey(values, !!omitNil),
+                  transformKey(
+                    changedValues,
+                    false,
+                    undefined,
+                    !omitNil,
+                  ) as Partial<T>,
+                  transformKey(values, false, undefined, !omitNil),
                 );
               }}
               className={props.className}
@@ -825,6 +1121,7 @@ export function BaseForm<T = Record<string, any>, U = Record<string, any>>(
               onFinish={onFinish}
             >
               <BaseFormComponents<T, U>
+                formatValue={formatValue}
                 transformKey={transformKey}
                 autoComplete="off"
                 loading={

@@ -35,9 +35,9 @@ function expectAlignedFieldValue(a: unknown, b: unknown) {
 }
 
 async function readSchemaFieldsValue(
-  columns: ProFormColumnsType<Record<string, any>>[],
-  initialValues: Record<string, any>,
-): Promise<Record<string, any>> {
+  columns: ProFormColumnsType<Record<string, unknown>>[],
+  initialValues: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
   const schemaRef = createRef<ProFormInstance>();
   const { unmount } = render(
     <BetaSchemaForm
@@ -56,9 +56,9 @@ async function readSchemaFieldsValue(
 }
 
 async function readImperativeFieldsValue(
-  initialValues: Record<string, any>,
+  initialValues: Record<string, unknown>,
   children: ReactNode,
-): Promise<Record<string, any>> {
+): Promise<Record<string, unknown>> {
   const ref = createRef<ProFormInstance>();
   const { unmount } = render(
     <ProForm formRef={ref} initialValues={initialValues}>
@@ -78,7 +78,7 @@ describe('Schema vs imperative alignment', () => {
 
   it('text column (valueType text) matches ProFormText', async () => {
     const initialValues = { fieldA: 'hello' };
-    const columns: ProFormColumnsType<Record<string, any>>[] = [
+    const columns: ProFormColumnsType<Record<string, unknown>>[] = [
       { title: 'A', dataIndex: 'fieldA', valueType: 'text' },
     ];
 
@@ -94,7 +94,7 @@ describe('Schema vs imperative alignment', () => {
 
   it('digit column matches ProFormDigit', async () => {
     const initialValues = { fieldNum: 42 };
-    const columns: ProFormColumnsType<Record<string, any>>[] = [
+    const columns: ProFormColumnsType<Record<string, unknown>>[] = [
       { title: 'N', dataIndex: 'fieldNum', valueType: 'digit' },
     ];
 
@@ -114,7 +114,7 @@ describe('Schema vs imperative alignment', () => {
       closed: { text: '已解决' },
     };
     const initialValues = { fieldSel: 'open' };
-    const columns: ProFormColumnsType<Record<string, any>>[] = [
+    const columns: ProFormColumnsType<Record<string, unknown>>[] = [
       {
         title: 'S',
         dataIndex: 'fieldSel',
@@ -136,7 +136,7 @@ describe('Schema vs imperative alignment', () => {
   it('dateTime column matches ProFormDateTimePicker', async () => {
     const fieldDt = dayjs('2023-01-15 14:30:00');
     const initialValues = { fieldDt };
-    const columns: ProFormColumnsType<Record<string, any>>[] = [
+    const columns: ProFormColumnsType<Record<string, unknown>>[] = [
       { title: 'D', dataIndex: 'fieldDt', valueType: 'dateTime' },
     ];
 
@@ -152,7 +152,7 @@ describe('Schema vs imperative alignment', () => {
 
   it('switch column matches ProFormSwitch', async () => {
     const initialValues = { fieldSw: true };
-    const columns: ProFormColumnsType<Record<string, any>>[] = [
+    const columns: ProFormColumnsType<Record<string, unknown>>[] = [
       { title: 'W', dataIndex: 'fieldSw', valueType: 'switch' },
     ];
 
@@ -169,7 +169,7 @@ describe('Schema vs imperative alignment', () => {
   it('date column (valueType date) matches ProFormDatePicker', async () => {
     const fieldDay = dayjs('2023-06-10');
     const initialValues = { fieldDay };
-    const columns: ProFormColumnsType<Record<string, any>>[] = [
+    const columns: ProFormColumnsType<Record<string, unknown>>[] = [
       { title: 'Day', dataIndex: 'fieldDay', valueType: 'date' },
     ];
 
@@ -185,7 +185,7 @@ describe('Schema vs imperative alignment', () => {
 
   it('checkbox column matches ProFormCheckbox', async () => {
     const initialValues = { fieldCk: true };
-    const columns: ProFormColumnsType<Record<string, any>>[] = [
+    const columns: ProFormColumnsType<Record<string, unknown>>[] = [
       { title: 'C', dataIndex: 'fieldCk', valueType: 'checkbox' },
     ];
 
@@ -201,7 +201,7 @@ describe('Schema vs imperative alignment', () => {
 
   it('textarea column matches ProFormTextArea', async () => {
     const initialValues = { fieldTa: 'line1\nline2' };
-    const columns: ProFormColumnsType<Record<string, any>>[] = [
+    const columns: ProFormColumnsType<Record<string, unknown>>[] = [
       { title: 'T', dataIndex: 'fieldTa', valueType: 'textarea' },
     ];
 
@@ -217,7 +217,7 @@ describe('Schema vs imperative alignment', () => {
 
   it('password column matches ProFormField valueType password', async () => {
     const initialValues = { fieldPw: 'secret' };
-    const columns: ProFormColumnsType<Record<string, any>>[] = [
+    const columns: ProFormColumnsType<Record<string, unknown>>[] = [
       { title: 'P', dataIndex: 'fieldPw', valueType: 'password' },
     ];
 

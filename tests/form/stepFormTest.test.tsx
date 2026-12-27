@@ -108,6 +108,51 @@ describe('StepsForm', () => {
     unmount();
   });
 
+  it('waits for the final step to accept its values before submitting the wizard', async () => {
+    let finishCheck!: (value: boolean) => void;
+    const check = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishCheck = resolve;
+        }),
+    );
+    const save = vi.fn(async () => true);
+    const view = render(
+      <StepsForm onFinish={save}>
+        <StepsForm.StepForm name="confirm" onFinish={check}>
+          <ProFormText name="reference" initialValue="invoice-7" />
+        </StepsForm.StepForm>
+      </StepsForm>,
+    );
+    const submit = await view.findByText('提 交');
+    fireEvent.click(submit);
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => finishCheck(false));
+    expect(save).not.toHaveBeenCalled();
+
+    fireEvent.click(submit);
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+    await act(async () => finishCheck(true));
+    expect(save).toHaveBeenCalledWith({ reference: 'invoice-7' });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('submits the final step when its callback resolves without a value', async () => {
+    const save = vi.fn(async () => true);
+    const view = render(
+      <StepsForm onFinish={save}>
+        <StepsForm.StepForm name="confirm" onFinish={async () => {}}>
+          <ProFormText name="reference" initialValue="invoice-7" />
+        </StepsForm.StepForm>
+      </StepsForm>,
+    );
+    fireEvent.click(await view.findByText('提 交'));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith({ reference: 'invoice-7' }),
+    );
+  });
+
   it('🐲 async onFinish', async () => {
     const fn = vi.fn();
     const currentFn = vi.fn();
@@ -544,5 +589,41 @@ describe('StepsForm', () => {
       stepsFormRef.current?.setCurrentStep(0);
     });
     expect(stepsFormRef.current?.getCurrentStep()).toBe(0);
+  });
+
+  it('🐛 #9583 observes one step and drives fields in another step', async () => {
+    const Demo = () => {
+      const stepsFormRef = React.useRef<StepsFormRef | null>(null);
+      const [x, setX] = React.useState<string>();
+
+      return (
+        <>
+          <span data-testid="watched-x">{x}</span>
+          <StepsForm
+            stepsFormRef={stepsFormRef}
+            onFormChange={() => {
+              setX(stepsFormRef.current?.getAllFieldsValue().x as string);
+            }}
+          >
+            <StepsForm.StepForm name="x-set" title="XSet">
+              <ProFormText name="x" fieldProps={{ 'aria-label': 'x' }} />
+            </StepsForm.StepForm>
+            <StepsForm.StepForm name="y-set" title="YSet">
+              {x === 'show-z' ? <ProFormText name="z" /> : null}
+            </StepsForm.StepForm>
+          </StepsForm>
+        </>
+      );
+    };
+
+    const html = render(<Demo />);
+    fireEvent.change(await html.findByLabelText('x'), {
+      target: { value: 'show-z' },
+    });
+
+    await waitFor(() => {
+      expect(html.getByTestId('watched-x')).toHaveTextContent('show-z');
+      expect(html.container.querySelector('#y-set_z')).toBeInTheDocument();
+    });
   });
 });

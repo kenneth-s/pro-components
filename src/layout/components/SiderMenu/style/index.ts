@@ -1,7 +1,6 @@
-import { Keyframes } from '@ant-design/cssinjs';
+﻿import { Keyframes } from '@ant-design/cssinjs';
 import type { GenerateStyle, ProAliasToken } from '../../../../provider';
 import { useStyle as useAntdStyle } from '../../../../provider';
-import { proLayoutSiderVar } from './menu';
 export interface SiderMenuToken extends ProAliasToken {
   componentCls: string;
   proLayoutCollapsedWidth: number;
@@ -16,214 +15,115 @@ export const proLayoutTitleHide = new Keyframes('antBadgeLoadingCircle', {
     display: 'unset',
     opacity: 1,
   },
-}) as any;
+});
 
-/**
- * Sider 内部视觉常量：把散落在文件里的像素/动效/层级魔法值集中到顶部，
- * 只保留"语义"命名，真要调参时一眼能找到改哪里。
- *
- * 说明：
- * - 能用 antd 原生 token 的（如 colorBgHover / colorText）已通过 `proLayoutSiderVar`
- *   走 CSS 变量，不在这里重复；
- * - 这里的常量都是 **Sider 私有语义**，既不适合抽到 antd token，也不适合抽到
- *   `--pro-layout-nav-*`，只是为了把魔法数字替换成可读的名字。
- */
-const MENU_STACK_GAP = 12; // sider-children 内 logo/actions/menu 三块之间的纵向间距
-const SIDER_COLLAPSED_PAD_INLINE = 4; // 收起态 sider-children 水平内边距（配合 28×28 按钮居中）
-const MENU_Z_INDEX = 10; // sider 菜单区 z-index：压过相邻滚动阴影即可，不与 popup(1000+) 冲突
-/** fixed 侧栏整体层级须高于顶栏（header.ts 为 101），否则收起按钮 absolute 伸出侧栏时会被顶栏盖住 */
-const FIXED_SIDER_Z_INDEX = 105;
-
-/** Logo 块尺寸规范（与一级菜单 42px 行高对齐） */
-const LOGO = {
-  minHeight: 42,
-  paddingInline: 8,
-  paddingBlock: 8,
-  linkSize: 22, // <a>/<img>/<h1> 高度，img 的宽高、标题行高统一
-  titleMarginInlineStart: 6,
-  titleFontSize: 16,
-  titleFontWeight: 600,
-  titleLineHeight: '22px',
-  collapsedIconSize: 16,
-  collapsedIconMarginBlockEnd: 8,
-} as const;
-
-/** Actions 区（avatar/action list）尺寸规范 */
-const ACTIONS = {
-  marginBlock: 4,
-  iconSize: 16,
-  itemPadding: 6,
-  itemLineHeight: '16px',
-  avatarPaddingInline: 8,
-  avatarPaddingBlock: 8,
-  avatarFontSize: 14,
-  collapsedPaddingInline: 8,
-  collapsedMarginBlockEnd: 8,
-} as const;
-
-/** Extra 区外边距 */
-const EXTRA_MARGIN = 16;
-/** Footer 区底部内边距 */
-const FOOTER_PADDING_BLOCK_END = 0;
-
-/** 折叠态 hide-menu 按钮向 sider 外偏移量：让按钮半压在 sider 边缘上 */
-const HIDE_MENU_COLLAPSED_OFFSET = 12;
-
-/**
- * Sider 内部 motion 规范：title 淡入 / icon 尺寸过渡统一走这套常量。
- */
-const MOTION = {
-  titleHideDuration: '.4s',
-  titleHideTiming: 'ease',
-  iconTransition: 'font-size 0.2s ease-in-out, color 0.2s ease-in-out',
-  /** actions 收起态 icon 尺寸切换稍慢，避免"抖动"感 */
-  actionsCollapsedTransition: 'font-size 0.3s ease-in-out',
-} as const;
-
-function getSiderMenuScrollbar(): Record<string, unknown> {
-  const thumb = `var(${proLayoutSiderVar.scrollbarThumb})`;
-  const thumbHover = `var(${proLayoutSiderVar.scrollbarThumbHover})`;
-  const track = `var(${proLayoutSiderVar.scrollbarTrack})`;
-  const size = `var(${proLayoutSiderVar.scrollbarTrackThickness})`;
-  const radius = `var(${proLayoutSiderVar.scrollbarThumbRadius})`;
-
-  return {
-    scrollbarWidth: 'thin',
-    scrollbarColor: 'transparent transparent',
-    '&:hover': {
-      scrollbarColor: `${thumb} transparent`,
-    },
-    '&::-webkit-scrollbar': {
-      width: size,
-      height: size,
-      backgroundColor: 'transparent',
-    },
-    '&::-webkit-scrollbar-track': {
-      backgroundColor: track,
-    },
-    '&::-webkit-scrollbar-thumb': {
-      backgroundColor: 'transparent',
-      borderRadius: radius,
-      transition: 'background-color 0.3s ease',
-    },
-    '&:hover::-webkit-scrollbar-thumb': {
-      backgroundColor: thumb,
-    },
-    '&::-webkit-scrollbar-thumb:hover': {
-      backgroundColor: thumbHover,
-    },
-  };
-}
-
-const genSiderMenuStyle: GenerateStyle<SiderMenuToken> = (token) => {
-  const siderMenuScrollbar = getSiderMenuScrollbar();
-  const sv = (k: keyof typeof proLayoutSiderVar) =>
-    `var(${proLayoutSiderVar[k]})`;
+export const genSiderMenuStyle: GenerateStyle<SiderMenuToken> = (token) => {
   return {
     [`${token.proComponentsCls}-layout`]: {
       [`${token.antCls}-layout-sider${token.componentCls}`]: {
-        background: sv('bg'),
+        background: token.layout?.sider?.colorMenuBackground || 'transparent',
       },
-      /** antd Sider 收起：收紧内边距，内容区水平居中 */
-      [`${token.antCls}-layout-sider${token.componentCls}${token.antCls}-layout-sider-collapsed`]:
+      // #8672: getContainer=false 的 inline 抽屉默认跟随文档流，
+      // 高度塌陷导致移动端无法铺满视口；提升为 fixed 与 antd 默认抽屉一致
+      [`& ${token.proComponentsCls}-drawer-sider-root${token.antCls}-drawer-inline`]:
         {
-          [`& ${token.antCls}-layout-sider-children`]: {
-            paddingInline: 0,
-            alignItems: 'stretch',
-          },
-          [`& ${token.componentCls}-menu-scroll`]: {
-            scrollbarGutter: 'stable both-edges',
-            marginInlineEnd: 0,
-            paddingInlineEnd: 0,
-          },
-          [`& ${token.componentCls}-logo`]: {
-            paddingInline: SIDER_COLLAPSED_PAD_INLINE,
-            justifyContent: 'center',
-          },
-          [`& ${token.componentCls}-actions`]: {
-            paddingInline: SIDER_COLLAPSED_PAD_INLINE,
-            justifyContent: 'center',
-          },
+          position: 'fixed',
+          insetBlockStart: 0,
+          insetInlineStart: 0,
+          width: '100%',
+          height: '100%',
         },
       [token.componentCls]: {
         position: 'relative',
         boxSizing: 'border-box',
-        '&-menu-scroll': {
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          overflowX: 'hidden',
-          marginInlineEnd: `calc(-1 * ${sv('paddingInlineMenu')})`,
-          paddingInlineEnd: sv('paddingInlineMenu'),
-          ...siderMenuScrollbar,
-          '@media (pointer: coarse)': {
-            scrollbarWidth: 'none',
-            '&::-webkit-scrollbar': { display: 'none' },
-          },
-        },
         '&-menu': {
           position: 'relative',
-          zIndex: MENU_Z_INDEX,
-          flex: 1,
-          minHeight: 0,
+          zIndex: 10,
+          minHeight: '100%',
+        },
+        '&-scroll': {
+          scrollbarColor: `${token.colorFill} transparent`,
+          scrollbarWidth: 'thin',
+          '&::-webkit-scrollbar': {
+            width: 6,
+            height: 6,
+          },
+          '&::-webkit-scrollbar-track': {
+            background: 'transparent',
+          },
+          '&::-webkit-scrollbar-thumb': {
+            backgroundColor: token.colorFill,
+            borderRadius: token.borderRadiusLG,
+          },
+          '&::-webkit-scrollbar-thumb:hover': {
+            backgroundColor: token.colorFillSecondary,
+          },
         },
         [`& ${token.antCls}-layout-sider-children`]: {
           position: 'relative',
           display: 'flex',
           flexDirection: 'column',
           height: '100%',
-          gap: MENU_STACK_GAP,
-          paddingInline: sv('paddingInlineMenu'),
-          paddingBlock: sv('paddingBlockMenu'),
-          borderInlineEnd: 'none',
-          marginInlineEnd: 0,
+          paddingInline: token.layout?.sider?.paddingInlineLayoutMenu,
+          paddingBlock: token.layout?.sider?.paddingBlockLayoutMenu,
+          borderInlineEnd: `1px solid ${token.colorSplit}`,
+          marginInlineEnd: -1,
+        },
+        [`${token.antCls}-menu`]: {
+          [`${token.antCls}-menu-item-group-title`]: {
+            fontSize: token.fontSizeSM,
+            paddingBottom: 4,
+          },
+          [`${token.antCls}-menu-item:not(${token.antCls}-menu-item-selected):hover`]:
+            {
+              color: token.layout?.sider?.colorTextMenuItemHover,
+            },
         },
         '&-logo': {
           position: 'relative',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingInline: LOGO.paddingInline,
-          paddingBlock: LOGO.paddingBlock,
-          minHeight: LOGO.minHeight,
-          color: sv('colorText'),
+          paddingInline: 12,
+          paddingBlock: 16,
+          color: token.layout?.sider?.colorTextMenu,
           cursor: 'pointer',
-          borderBlockEnd: 'none',
+          borderBlockEnd: `1px solid ${token.layout?.sider?.colorMenuItemDivider}`,
           '> a': {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            minHeight: LOGO.linkSize,
-            fontSize: LOGO.linkSize,
+            minHeight: 22,
+            fontSize: 22,
             '> img': {
-              display: 'block',
-              height: LOGO.linkSize,
+              display: 'inline-block',
+              height: 22,
+              verticalAlign: 'middle',
             },
             '> h1': {
-              display: 'flex',
-              alignItems: 'center',
-              height: LOGO.linkSize,
+              display: 'inline-block',
+              height: 22,
               marginBlock: 0,
               marginInlineEnd: 0,
-              marginInlineStart: LOGO.titleMarginInlineStart,
-              color: sv('colorTextTitle'),
+              marginInlineStart: 6,
+              color: token.layout?.sider?.colorTextMenuTitle,
               animationName: proLayoutTitleHide,
-              animationDuration: MOTION.titleHideDuration,
-              animationTimingFunction: MOTION.titleHideTiming,
-              fontWeight: LOGO.titleFontWeight,
-              fontSize: LOGO.titleFontSize,
-              lineHeight: LOGO.titleLineHeight,
+              animationDuration: '.4s',
+              animationTimingFunction: 'ease',
+              fontWeight: 600,
+              fontSize: 16,
+              lineHeight: '22px',
+              verticalAlign: 'middle',
             },
           },
           '&-collapsed': {
             flexDirection: 'column-reverse',
             margin: 0,
-            /** 收起态 logo 不再加 padding，与菜单 28×28 正方形按钮在横向对齐 */
-            padding: 0,
+            padding: 12,
             [`${token.proComponentsCls}-layout-apps-icon`]: {
-              marginBlockEnd: LOGO.collapsedIconMarginBlockEnd,
-              fontSize: LOGO.collapsedIconSize,
-              transition: MOTION.iconTransition,
+              marginBlockEnd: 8,
+              fontSize: 16,
+              transition: 'font-size 0.2s ease-in-out,color 0.2s ease-in-out',
             },
           },
         },
@@ -231,61 +131,67 @@ const genSiderMenuStyle: GenerateStyle<SiderMenuToken> = (token) => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          marginBlock: ACTIONS.marginBlock,
+          marginBlock: 4,
           marginInline: 0,
-          color: sv('colorText'),
+          color: token.layout?.sider?.colorTextMenu,
           '&-collapsed': {
             flexDirection: 'column-reverse',
             paddingBlock: 0,
-            paddingInline: ACTIONS.collapsedPaddingInline,
-            fontSize: ACTIONS.iconSize,
-            transition: MOTION.actionsCollapsedTransition,
+            paddingInline: 8,
+            fontSize: 16,
+            transition: 'font-size 0.3s ease-in-out',
           },
           '&-list': {
-            color: sv('colorTextSecondary'),
+            color: token.layout?.sider?.colorTextMenuSecondary,
             '&-collapsed': {
-              marginBlockEnd: ACTIONS.collapsedMarginBlockEnd,
+              marginBlockEnd: 8,
               animationName: 'none',
             },
             '&-item': {
-              paddingInline: ACTIONS.itemPadding,
-              paddingBlock: ACTIONS.itemPadding,
-              lineHeight: ACTIONS.itemLineHeight,
-              fontSize: ACTIONS.iconSize,
+              paddingInline: 6,
+              paddingBlock: 6,
+              lineHeight: '16px',
+              fontSize: 16,
               cursor: 'pointer',
-              borderRadius: sv('borderRadius'),
+              borderRadius: token.borderRadius,
               '&:hover': {
-                background: sv('colorBgHover'),
+                background: token.colorBgTextHover,
               },
             },
           },
           '&-avatar': {
-            fontSize: ACTIONS.avatarFontSize,
-            paddingInline: ACTIONS.avatarPaddingInline,
-            paddingBlock: ACTIONS.avatarPaddingBlock,
+            fontSize: 14,
+            paddingInline: 8,
+            paddingBlock: 8,
             display: 'flex',
             alignItems: 'center',
-            gap: `${token.marginXS}px`,
-            borderRadius: sv('borderRadius'),
+            gap: token.marginXS,
+            borderRadius: token.borderRadius,
             '& *': {
               cursor: 'pointer',
             },
             '&:hover': {
-              background: sv('colorBgHover'),
+              background: token.colorBgTextHover,
             },
           },
         },
         '&-hide-menu-collapsed': {
-          insetInlineStart: `-${token.proLayoutCollapsedWidth - HIDE_MENU_COLLAPSED_OFFSET}px`,
+          insetInlineStart: token.calc
+            ? token
+                .calc(token.proLayoutCollapsedWidth)
+                .sub(12)
+                .mul(-1)
+                .equal({ unit: true })
+            : `-${token.proLayoutCollapsedWidth - 12}px`,
           position: 'absolute',
         },
 
         '&-extra': {
-          marginBlockEnd: EXTRA_MARGIN,
+          marginBlockEnd: 16,
           marginBlock: 0,
-          marginInline: EXTRA_MARGIN,
+          marginInline: 16,
           '&-no-logo': {
-            marginBlockStart: EXTRA_MARGIN,
+            marginBlockStart: 16,
           },
         },
         '&-links': {
@@ -300,20 +206,28 @@ const genSiderMenuStyle: GenerateStyle<SiderMenuToken> = (token) => {
           background: 'transparent',
         },
         '&-footer': {
-          color: sv('colorTextSecondary'),
-          paddingBlockEnd: FOOTER_PADDING_BLOCK_END,
-          fontSize: sv('fontSize'),
+          color: token.layout?.sider?.colorTextMenuSecondary,
+          paddingBlockEnd: 16,
+          fontSize: token.fontSize,
           animationName: proLayoutTitleHide,
-          animationDuration: MOTION.titleHideDuration,
-          animationTimingFunction: MOTION.titleHideTiming,
+          animationDuration: '.4s',
+          animationTimingFunction: 'ease',
         },
       },
       [`${token.componentCls}${token.componentCls}-fixed`]: {
         position: 'fixed',
         insetBlockStart: 0,
         insetInlineStart: 0,
-        zIndex: FIXED_SIDER_Z_INDEX,
+        zIndex: '100',
         height: '100%',
+        '&-mix': {
+          height: `calc(100% - ${
+            token.layout?.header?.heightLayoutHeader || 56
+          }px)`,
+          insetBlockStart: `${
+            token.layout?.header?.heightLayoutHeader || 56
+          }px`,
+        },
       },
     },
   };

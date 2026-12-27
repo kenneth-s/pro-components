@@ -22,12 +22,15 @@ import ProFormTextArea from '../../components/TextArea';
 import ProFormTreeSelect from '../../components/TreeSelect';
 
 const createLightFilterField = (
-  Field: React.ComponentType<Record<string, any>>,
+  Field: React.ComponentType<Record<string, unknown>>,
 ) => {
-  const FieldWrapper = (props: Record<string, any>) => {
+  const FieldWrapper = (props: Record<string, unknown>) => {
     const { proFieldProps, ...rest } = props;
     return (
-      <Field {...rest} proFieldProps={{ light: true, ...proFieldProps }} />
+      <Field
+        {...rest}
+        proFieldProps={{ light: true, ...(proFieldProps as object) }}
+      />
     );
   };
   FieldWrapper.displayName = 'LightFilterField';

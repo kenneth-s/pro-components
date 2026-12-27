@@ -5,9 +5,11 @@ import type { ReactNode } from 'react';
 import React, { useContext, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import type { GenerateStyle } from '../../../provider';
-import { isBrowser } from '../../../utils';
-import type { RouteContextType } from '../../index';
-import { RouteContext } from '../../index';
+import { isBrowser } from '../../../utils/isBrowser';
+import {
+  RouteContext,
+  type RouteContextType,
+} from '../../context/RouteContext';
 import type { FooterToolBarToken } from './style';
 import { useStyle } from './style';
 import { useStylish } from './style/stylish';
@@ -42,7 +44,7 @@ const FooterToolbar: React.FC<FooterToolbarProps> = (props) => {
   const prefixCls = props.prefixCls || getPrefixCls('pro');
 
   const baseClassName = `${prefixCls}-footer-bar`;
-  const { hashId } = useStyle(baseClassName);
+  const { wrapSSR, hashId } = useStyle(baseClassName);
 
   const value = useContext(RouteContext);
   const width = useMemo(() => {
@@ -64,23 +66,13 @@ const FooterToolbar: React.FC<FooterToolbarProps> = (props) => {
     return getTargetContainer?.() || document.body;
   }, []);
 
-  useStylish(`${baseClassName}.${baseClassName}-stylish`, {
+  const stylish = useStylish(`${baseClassName}.${baseClassName}-stylish`, {
     stylish: props.stylish,
   });
   const dom = (
     <>
-      <div
-        className={clsx(`${baseClassName}-left`, hashId)}
-        data-testid="pro-layout-footer-toolbar-left"
-      >
-        {extra}
-      </div>
-      <div
-        className={clsx(`${baseClassName}-right`, hashId)}
-        data-testid="pro-layout-footer-toolbar-right"
-      >
-        {children}
-      </div>
+      <div className={clsx(`${baseClassName}-left`, hashId)}>{extra}</div>
+      <div className={clsx(`${baseClassName}-right`, hashId)}>{children}</div>
     </>
   );
 
@@ -101,8 +93,7 @@ const FooterToolbar: React.FC<FooterToolbarProps> = (props) => {
         [`${baseClassName}-stylish`]: !!props.stylish,
       })}
       style={{ width, ...style }}
-      data-testid="pro-layout-footer-toolbar"
-      {...omit(restProps, ['prefixCls'])}
+      {...omit(restProps, ['prefixCls', 'stylish'])}
     >
       {renderContent
         ? renderContent(
@@ -121,7 +112,9 @@ const FooterToolbar: React.FC<FooterToolbarProps> = (props) => {
       ? renderDom
       : createPortal(renderDom, containerDom as Element, baseClassName);
 
-  return <React.Fragment key={baseClassName}>{ssrDom}</React.Fragment>;
+  return stylish.wrapSSR(
+    wrapSSR(<React.Fragment key={baseClassName}>{ssrDom}</React.Fragment>),
+  );
 };
 
 export { FooterToolbar };

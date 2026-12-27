@@ -1,16 +1,8 @@
 import {
-  AppstoreOutlined,
-  AuditOutlined,
-  BarcodeOutlined,
-  FileTextOutlined,
-  InboxOutlined,
-  MenuOutlined,
-  OrderedListOutlined,
-  RocketOutlined,
-  SafetyOutlined,
+  ChromeFilled,
+  CrownFilled,
   SmileFilled,
-  StockOutlined,
-  UserOutlined,
+  TabletFilled,
 } from '@ant-design/icons';
 
 export default {
@@ -19,134 +11,86 @@ export default {
     routes: [
       {
         path: '/welcome',
-        name: '工作台',
+        name: '欢迎',
         icon: <SmileFilled />,
         component: './Welcome',
       },
       {
-        path: '/product',
-        name: '商品管理',
-        component: './Product',
-        routes: [
-          {
-            path: '/product/list',
-            name: '商品列表',
-            icon: <OrderedListOutlined />,
-            routes: [
-              {
-                path: 'on-sale',
-                name: '在售商品',
-                component: './Welcome',
-              },
-              {
-                path: 'draft',
-                name: '草稿箱',
-                component: './Welcome',
-              },
-              {
-                path: 'off-shelf',
-                name: '已下架',
-                component: './Welcome',
-              },
-            ],
-          },
-          {
-            path: '/product/category',
-            name: '商品分类',
-            icon: <AppstoreOutlined />,
-            component: './Welcome',
-          },
-          {
-            path: '/product/brand',
-            name: '品牌管理',
-            icon: <BarcodeOutlined />,
-            component: './Welcome',
-          },
-          {
-            path: '/product/inventory',
-            name: '库存管理',
-            icon: <InboxOutlined />,
-            component: './Welcome',
-          },
-        ],
-      },
-      {
-        path: '/order',
-        name: '订单中心',
-        component: './Order',
-        routes: [
-          {
-            path: '/order/sales',
-            name: '销售订单',
-            icon: <StockOutlined />,
-            routes: [
-              {
-                path: 'pending',
-                name: '待付款',
-                component: './Welcome',
-              },
-              {
-                path: 'paid',
-                name: '已付款',
-                component: './Welcome',
-              },
-              {
-                path: 'shipped',
-                name: '已发货',
-                component: './Welcome',
-              },
-              {
-                path: 'completed',
-                name: '已完成',
-                component: './Welcome',
-              },
-            ],
-          },
-          {
-            path: '/order/refund',
-            name: '退款售后',
-            icon: <RocketOutlined />,
-            component: './Welcome',
-          },
-          {
-            path: '/order/invoice',
-            name: '发票申请',
-            icon: <FileTextOutlined />,
-            component: './Welcome',
-          },
-        ],
-      },
-      {
         path: '/admin',
-        name: '系统管理',
+        name: '管理页',
+        icon: <CrownFilled />,
         access: 'canAdmin',
         component: './Admin',
         routes: [
           {
-            path: '/admin/users',
-            name: '用户管理',
-            icon: <UserOutlined />,
+            path: '/admin/sub-page1',
+            name: '一级页面',
+            icon: 'https://gw.alipayobjects.com/zos/antfincdn/upvrAjAPQX/Logo_Tech%252520UI.svg',
             component: './Welcome',
           },
           {
-            path: '/admin/roles',
-            name: '角色权限',
-            icon: <SafetyOutlined />,
+            path: '/admin/sub-page2',
+            name: '二级页面',
+            icon: <CrownFilled />,
             component: './Welcome',
           },
           {
-            path: '/admin/menu',
-            name: '菜单管理',
-            icon: <MenuOutlined />,
-            component: './Welcome',
-          },
-          {
-            path: '/admin/audit-logs',
-            name: '操作日志',
-            icon: <AuditOutlined />,
+            path: '/admin/sub-page3',
+            name: '三级页面',
+            icon: <CrownFilled />,
             component: './Welcome',
           },
         ],
+      },
+      {
+        name: '列表页',
+        icon: <TabletFilled />,
+        path: '/list',
+        component: './ListTableList',
+        routes: [
+          {
+            path: '/list/sub-page',
+            name: '列表页面',
+            icon: <CrownFilled />,
+            routes: [
+              {
+                path: 'sub-sub-page1',
+                name: '一一级列表页面',
+                icon: <CrownFilled />,
+                component: './Welcome',
+              },
+              {
+                path: 'sub-sub-page2',
+                name: '一二级列表页面',
+                icon: <CrownFilled />,
+                component: './Welcome',
+              },
+              {
+                path: 'sub-sub-page3',
+                name: '一三级列表页面',
+                icon: <CrownFilled />,
+                component: './Welcome',
+              },
+            ],
+          },
+          {
+            path: '/list/sub-page2',
+            name: '二级列表页面',
+            icon: <CrownFilled />,
+            component: './Welcome',
+          },
+          {
+            path: '/list/sub-page3',
+            name: '三级列表页面',
+            icon: <CrownFilled />,
+            component: './Welcome',
+          },
+        ],
+      },
+      {
+        path: 'https://ant.design',
+        name: 'Ant Design 官网外链',
+        icon: <ChromeFilled />,
       },
     ],
   },

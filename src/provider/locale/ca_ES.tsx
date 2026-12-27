@@ -11,6 +11,21 @@ const caES: ProLocale = {
       confirm: 'Confirmar',
       itemUnit: 'Elements',
     },
+    compactFilter: {
+      placeholder: 'Feu clic aquí per afegir condicions de filtre',
+      add: 'Afegeix filtre',
+      expandAll: 'Veure-ho tot',
+      noMore: 'No hi ha més condicions de filtre',
+      confirm: 'Confirma',
+      cancel: 'Cancel·la',
+      selectAll: 'Selecciona-ho tot',
+      clear: 'Esborra',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'Recomanat',
+    },
   },
   tableForm: {
     search: 'Cercar',
@@ -73,6 +88,10 @@ const caES: ProLocale = {
   switch: {
     open: 'obert',
     close: 'tancat',
+  },
+  captcha: {
+    getCaptcha: 'Obté el codi de verificació',
+    retryAfter: 'Torna-ho a provar en {count}s',
   },
 };
 

@@ -1,15 +1,5 @@
-import { transformRoute } from '@umijs/route-utils';
 import type { MenuDataItem, MessageDescriptor, Route } from '../typing';
-
-function fromEntries(iterable: any) {
-  return [...iterable].reduce(
-    (obj: Record<string, MenuDataItem>, [key, val]) => {
-      obj[key] = val;
-      return obj;
-    },
-    {},
-  );
-}
+import { transformRoute } from './routeUtils';
 
 const getMenuData = (
   routes: Readonly<Route[]>,
@@ -22,15 +12,14 @@ const getMenuData = (
   menuData: MenuDataItem[];
 } => {
   const { menuData, breadcrumb } = transformRoute(
-    routes as Route[],
+    routes,
     menu?.locale || false,
     formatMessage,
-    true,
   );
 
   if (!menuDataRender) {
     return {
-      breadcrumb: fromEntries(breadcrumb),
+      breadcrumb: Object.fromEntries(breadcrumb),
       breadcrumbMap: breadcrumb,
       menuData,
     };

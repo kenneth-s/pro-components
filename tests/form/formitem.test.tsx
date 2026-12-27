@@ -12,26 +12,55 @@ afterEach(() => {
 });
 
 describe('ProForm.Item', () => {
+  it('🐛 #9235 field readonly overrides the ProForm readonly mode', () => {
+    const { container } = render(
+      <ProForm readonly initialValues={{ editable: 'value', fixed: 'value' }}>
+        <ProFormText name="editable" readonly={false} />
+        <ProFormText name="fixed" />
+      </ProForm>,
+    );
+
+    expect(container.querySelector('input[id$="_editable"]')).toBeTruthy();
+    expect(container.querySelector('input[id$="_fixed"]')).toBeFalsy();
+    expect(container.textContent).toContain('value');
+  });
+
+  it('🐛 #9254 supports overriding layout on a ProForm field', () => {
+    const { container } = render(
+      <ProForm layout="vertical">
+        <ProFormText name="vertical" label="Vertical" />
+        <ProFormText name="horizontal" label="Horizontal" layout="horizontal" />
+      </ProForm>,
+    );
+
+    expect(
+      container.querySelector('[id$="_vertical"]')?.closest('.ant-form-item'),
+    ).toHaveClass('ant-form-item-vertical');
+    expect(
+      container.querySelector('[id$="_horizontal"]')?.closest('.ant-form-item'),
+    ).toHaveClass('ant-form-item-horizontal');
+  });
+
   it('📦 ProForm support fieldProps.onBlur', async () => {
     const onBlur = vi.fn();
     const { container } = render(
       <ProForm
         initialValues={{
-          layoutTheme: 'dark',
+          navTheme: 'dark',
         }}
       >
         <ProFormText
           fieldProps={{
-            id: 'layoutTheme',
+            id: 'navTheme',
             onBlur: (e) => onBlur(e.target.value),
           }}
-          name="layoutTheme"
+          name="navTheme"
         />
       </ProForm>,
     );
 
-    fireEvent.focus(container.querySelector('input#layoutTheme')!);
-    fireEvent.blur(container.querySelector('input#layoutTheme')!);
+    fireEvent.focus(container.querySelector('input#navTheme')!);
+    fireEvent.blur(container.querySelector('input#navTheme')!);
 
     expect(onBlur).toHaveBeenCalledWith('dark');
     expect(onBlur).toHaveBeenCalledTimes(1);
@@ -43,7 +72,7 @@ describe('ProForm.Item', () => {
     const { container } = render(
       <ProForm
         initialValues={{
-          layoutTheme: 'dark',
+          navTheme: 'dark',
         }}
         onValuesChange={({ name }) => onValuesChange(name)}
       >
@@ -91,7 +120,7 @@ describe('ProForm.Item', () => {
             >
               <Space size={[0, 8]} wrap>
                 <Tag>
-                  {primaryOrganizationName}
+                  {primaryOrganizationName as React.ReactNode}
                   <span
                     style={{
                       color: '#1677ff',

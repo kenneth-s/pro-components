@@ -2,21 +2,15 @@
  * 内部 List 容器与 List.Item / List.Item.Meta 实现，用于替代 antd List（antd List 已停止维护）
  * 保持与 antd List 相同的 DOM 结构及类名，以便复用 antd 的 list 样式
  */
-import { ConfigProvider, Empty, Grid, Pagination, Spin } from 'antd';
-import type { PaginationConfig } from 'antd/lib/pagination';
+import { ConfigProvider, Empty, Pagination, Spin } from 'antd';
 import { clsx } from 'clsx';
 import React, { useContext, useMemo } from 'react';
+import type { PaginationConfig } from '../utils/antdTypes';
+import { getResponsiveValue, useResponsiveScreens } from '../utils/responsive';
 
 export type ColumnCount = number;
 export type ColumnType =
-  | 'gutter'
-  | 'column'
-  | 'xs'
-  | 'sm'
-  | 'md'
-  | 'lg'
-  | 'xl'
-  | 'xxl';
+  'gutter' | 'column' | 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'xxl';
 export interface ListGridType {
   gutter?: number | [number, number];
   column?: ColumnCount;
@@ -32,11 +26,13 @@ export type ListItemLayout = 'horizontal' | 'vertical';
 export interface ListLocale {
   emptyText?: React.ReactNode;
 }
-export interface ListProps<T = any> {
+export interface ListProps<T = Record<string, unknown>> {
   variant?: 'outlined' | 'borderless' | 'filled';
   className?: string;
   rootClassName?: string;
   style?: React.CSSProperties;
+  /** 限制列表内容区域高度并启用滚动；分页、工具栏不参与滚动。 */
+  scroll?: { x?: string | number | true; y?: string | number };
   children?: React.ReactNode;
   dataSource?: T[];
   extra?: React.ReactNode;
@@ -220,15 +216,6 @@ const defaultPaginationProps = {
   position: 'bottom' as const,
 };
 
-const DEFAULT_SCREENS = {
-  xs: true,
-  sm: true,
-  md: true,
-  lg: false,
-  xl: false,
-  xxl: false,
-} as const;
-
 const ProListContainerInner = React.forwardRef<HTMLDivElement, ListProps>(
   function ProListContainerInner(props, ref) {
     const {
@@ -239,6 +226,7 @@ const ProListContainerInner = React.forwardRef<HTMLDivElement, ListProps>(
       className,
       rootClassName,
       style,
+      scroll,
       children,
       itemLayout,
       loadMore,
@@ -318,7 +306,10 @@ const ProListContainerInner = React.forwardRef<HTMLDivElement, ListProps>(
       suppressContainerDataSlice,
     ]);
 
-    const renderInternalItem = (item: any, index: number) => {
+    const renderInternalItem = (
+      item: Record<string, unknown>,
+      index: number,
+    ) => {
       if (!renderItem) return null;
       const key = getRowKey(item, index, rowKey);
       return (
@@ -328,42 +319,25 @@ const ProListContainerInner = React.forwardRef<HTMLDivElement, ListProps>(
       );
     };
 
-    const rawScreens = Grid.useBreakpoint();
-    const screens = useMemo(() => {
-      if (rawScreens == null) return DEFAULT_SCREENS;
-      return {
-        xxl: rawScreens.xxl ?? DEFAULT_SCREENS.xxl,
-        xl: rawScreens.xl ?? DEFAULT_SCREENS.xl,
-        lg: rawScreens.lg ?? DEFAULT_SCREENS.lg,
-        md: rawScreens.md ?? DEFAULT_SCREENS.md,
-        sm: rawScreens.sm ?? DEFAULT_SCREENS.sm,
-        xs: rawScreens.xs ?? DEFAULT_SCREENS.xs,
-      };
-    }, [rawScreens]);
+    const screens = useResponsiveScreens();
 
     /**
      * 根据当前断点获取列数，与 antd Grid/Card 响应式逻辑一致
      */
     const getResponsiveColumn = useMemo((): number => {
       if (!grid) return 1;
-
-      const responsiveArray: Array<'xxl' | 'xl' | 'lg' | 'md' | 'sm' | 'xs'> = [
-        'xxl',
-        'xl',
-        'lg',
-        'md',
-        'sm',
-        'xs',
-      ];
-
-      for (let i = 0; i < responsiveArray.length; i += 1) {
-        const breakpoint = responsiveArray[i];
-        if (screens[breakpoint] && grid[breakpoint] !== undefined) {
-          return grid[breakpoint] as number;
-        }
-      }
-
-      return (grid.column as number) || 1;
+      return getResponsiveValue(
+        screens,
+        {
+          xs: grid.xs,
+          sm: grid.sm,
+          md: grid.md,
+          lg: grid.lg,
+          xl: grid.xl,
+          xxl: grid.xxl,
+        },
+        (grid.column as number) || 1,
+      );
     }, [grid, screens]);
 
     /**
@@ -535,7 +509,26 @@ const ProListContainerInner = React.forwardRef<HTMLDivElement, ListProps>(
           <Spin spinning={isLoading}>
             {showPaginationTop && paginationNode}
             {header && <div className={`${prefixCls}-header`}>{header}</div>}
-            {childrenContent}
+            {scroll ? (
+              <div
+                className={`${prefixCls}-scroll`}
+                style={{
+                  maxHeight: scroll.y,
+                  overflowY: scroll.y === undefined ? undefined : 'auto',
+                  overflowX: scroll.x === undefined ? undefined : 'auto',
+                }}
+              >
+                <div
+                  style={{
+                    minWidth: scroll.x === true ? 'max-content' : scroll.x,
+                  }}
+                >
+                  {childrenContent}
+                </div>
+              </div>
+            ) : (
+              childrenContent
+            )}
             {footer && <div className={`${prefixCls}-footer`}>{footer}</div>}
             {loadMore}
             {showPaginationBottom && paginationNode}

@@ -1,30 +1,78 @@
 import type { TooltipProps } from 'antd';
 import { Typography } from 'antd';
-import isObject from 'lodash-es/isObject';
 import React from 'react';
 
 export type ProEllipsisTooltip = {
+  /** @deprecated 请使用 tooltip 控制提示。 */
   showTitle?: boolean;
-  tooltip?: TooltipProps;
+  tooltip?: boolean | TooltipProps;
 };
 
 export type ProEllipsis = ProEllipsisTooltip | boolean;
 
-const isNeedTranText = (item: any): boolean => {
+/**
+ * 这些 valueType 的展示文本与原始值不同(值→label/格式化文本),
+ * tooltip 需要用渲染后的 dom 而非原始值,保证提示与文本一致(#8542)。
+ * 例:select 的 value→label、cascader 的 id→路径文本、money 的数字→带符号文本。
+ */
+const VALUE_TEXT_MISMATCH_VALUE_TYPES = new Set([
+  'select',
+  'cascader',
+  'treeSelect',
+  'radio',
+  'checkbox',
+  'segmented',
+  'money',
+  'percent',
+  'digit',
+  'digitRange',
+  'second',
+  'progress',
+  'fromNow',
+  'avatar',
+  'image',
+  'color',
+  'status',
+  'jsonCode',
+  'code',
+]);
+
+type CopyableConfig = {
+  valueType?: unknown;
+  valueEnum?: unknown;
+  copyable?: boolean;
+  ellipsis?: ProEllipsis;
+  tooltip?: unknown;
+};
+export const isNeedTranText = (item: CopyableConfig): boolean => {
   if (item?.valueType?.toString().startsWith('date')) {
     return true;
   }
-  if (item?.valueType === 'select' || item?.valueEnum) {
+  if (
+    item?.valueEnum ||
+    (typeof item?.valueType === 'string' &&
+      VALUE_TEXT_MISMATCH_VALUE_TYPES.has(item.valueType))
+  ) {
     return true;
   }
   return false;
 };
 
-const getEllipsis = (item: any): ProEllipsisTooltip | boolean => {
-  if (item.ellipsis?.showTitle === false) {
+/**
+ * 判断是否可走 antd Table 原生 CSS 省略：
+ * 仅当 ellipsis 为纯 true（无 tooltip/showTitle 定制）且未开启 copyable 时，
+ * 由 antd column 的 ellipsis 属性完成省略，避免为每个单元格包 Typography.Text。
+ * 注意：仅适用于 Table 场景（antd column 支持 ellipsis 透传）；
+ * Descriptions 等无原生省略能力的场景仍需 Typography 渲染。
+ */
+export const canUseNativeEllipsis = (item: CopyableConfig): boolean =>
+  item?.ellipsis === true && !item?.copyable;
+
+const getEllipsis = (item: CopyableConfig): ProEllipsisTooltip | boolean => {
+  if (typeof item.ellipsis === 'object' && item.ellipsis?.showTitle === false) {
     return false;
   }
-  return item.ellipsis;
+  return item.ellipsis ?? false;
 };
 
 const normalizeCopyText = (text: unknown) => {
@@ -38,7 +86,7 @@ const isReactElement = (value: unknown): value is React.ReactElement =>
 
 const genEllipsis = (
   dom: React.ReactNode,
-  item: any,
+  item: CopyableConfig,
   text: string,
   rawText: unknown,
 ) => {
@@ -46,6 +94,11 @@ const genEllipsis = (
   if (!ellipsis) {
     return false;
   }
+  const tooltip = typeof ellipsis === 'object' ? ellipsis.tooltip : undefined;
+  if (tooltip === false) {
+    return { tooltip: false };
+  }
+  const hasTooltipProps = typeof tooltip === 'object' && tooltip !== null;
   /** 有些 valueType 需要设置copy的为string */
   const needTranText = isNeedTranText(item);
 
@@ -55,11 +108,11 @@ const genEllipsis = (
   // 支持一下 tooltip 的关闭，合并 ellipsis.tooltip 自定义属性（placement 等）
   if ((needTranText || isRenderTextReturningJsx) && item?.tooltip !== false) {
     const tooltipTitle = <div className="pro-table-tooltip-text">{dom}</div>;
-    if (isObject(ellipsis) && isObject(ellipsis.tooltip)) {
+    if (hasTooltipProps) {
       return {
         tooltip: {
           title: tooltipTitle,
-          ...ellipsis.tooltip,
+          ...tooltip,
         },
       };
     }
@@ -73,11 +126,11 @@ const genEllipsis = (
   }
 
   // 如果 ellipsis 是对象且包含 tooltip 属性,合并 tooltip 的属性
-  if (isObject(ellipsis) && isObject(ellipsis.tooltip)) {
+  if (hasTooltipProps) {
     return {
       tooltip: {
         title: text,
-        ...ellipsis.tooltip,
+        ...tooltip,
       },
     };
   }
@@ -93,14 +146,19 @@ const genEllipsis = (
  * @param item 列配置
  * @param text renderText 的返回值，可能是 string/number 或 React 元素
  * @param copyText 用于复制的原始文本，当 renderText 返回 JSX 时避免复制 [object Object]
+ * @param enableNativeEllipsis 是否启用原生 CSS 省略（仅 Table 场景，antd column 会透传 ellipsis）
  */
 export const genCopyable = (
   dom: React.ReactNode,
-  item: any,
-  text: string | React.ReactNode,
+  item: CopyableConfig,
+  text: unknown,
   copyText?: unknown,
+  enableNativeEllipsis?: boolean,
 ) => {
   if (!item.copyable && !item.ellipsis) return dom;
+
+  // 纯 ellipsis: true 且无 copyable 时走 antd Table 原生省略，不再包 Typography.Text
+  if (enableNativeEllipsis && canUseNativeEllipsis(item)) return dom;
 
   const normalizedText = normalizeCopyText(text);
   // renderText 返回 JSX 时使用原始文本避免复制 [object Object]

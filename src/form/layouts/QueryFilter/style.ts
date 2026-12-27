@@ -10,7 +10,7 @@ const genProStyle: GenerateStyle<ProToken> = (token) => {
     [token.componentCls]: {
       boxSizing: 'border-box',
       '&&': {
-        padding: token.paddingLG,
+        padding: 24,
       },
       [`${token.antCls}-form-item`]: {
         marginBlock: 0,
@@ -19,7 +19,7 @@ const genProStyle: GenerateStyle<ProToken> = (token) => {
         marginBlock: 0,
       },
       '&-row': {
-        rowGap: token.paddingLG,
+        rowGap: 24,
         '&-split': {
           [`${token.proComponentsCls}-form-group`]: {
             display: 'flex',
@@ -27,7 +27,7 @@ const genProStyle: GenerateStyle<ProToken> = (token) => {
             gap: token.marginXS,
           },
           '&:last-child': {
-            marginBlockEnd: token.paddingSM,
+            marginBlockEnd: 12,
           },
         },
         '&-split-line': {
@@ -36,7 +36,7 @@ const genProStyle: GenerateStyle<ProToken> = (token) => {
             width: '100%',
             content: '""',
             height: 1,
-            insetBlockEnd: -token.paddingSM,
+            insetBlockEnd: -12,
             borderBlockEnd: `1px dashed ${token.colorSplit}`,
           },
         },
@@ -44,7 +44,6 @@ const genProStyle: GenerateStyle<ProToken> = (token) => {
       '&-collapse-button': {
         display: 'flex',
         alignItems: 'center',
-        padding: token.paddingXXS,
         color: token.colorPrimary,
       },
     },

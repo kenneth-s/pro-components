@@ -5,33 +5,70 @@ import { useEffect, useMemo, useState } from 'react';
  *
  * @see https://github.com/chenshuai2144/use-params
  */
+function isHashRouterUrl(url: URL): boolean {
+  return /^#!?\//.test(url.hash);
+}
+
+function getSearchParams(url: URL): URLSearchParams {
+  if (!isHashRouterUrl(url)) return url.searchParams;
+  const queryIndex = url.hash.indexOf('?');
+  return new URLSearchParams(
+    queryIndex === -1 ? '' : url.hash.slice(queryIndex + 1),
+  );
+}
+
+function getSearchString(url: URL): string {
+  return getSearchParams(url).toString();
+}
+
+/** hash 路由下以 `location.hash` 为准，避免 happy-dom 等环境 `href` 与 `hash` 短暂不一致 */
+function readLocationSearchString(): string {
+  if (typeof window === 'undefined' || !window.location) {
+    return '';
+  }
+  const { hash } = window.location;
+  if (/^#!?\//.test(hash)) {
+    const queryIndex = hash.indexOf('?');
+    return queryIndex === -1 ? '' : hash.slice(queryIndex + 1);
+  }
+  return new URLSearchParams(window.location.search).toString();
+}
+
 function setQueryToCurrentUrl(params: Record<string, unknown>): URL {
   const href =
     typeof window !== 'undefined' && window.location
       ? window.location.href
       : 'http://localhost/';
   const url = new URL(href);
+  const searchParams = getSearchParams(url);
   Object.keys(params).forEach((key) => {
     const value = params[key];
     if (value !== null && value !== undefined) {
       if (Array.isArray(value)) {
-        url.searchParams.delete(key);
+        searchParams.delete(key);
         value.forEach((valueItem) => {
-          url.searchParams.append(key, String(valueItem));
+          searchParams.append(key, String(valueItem));
         });
       } else if (value instanceof Date) {
         if (!Number.isNaN(value.getTime())) {
-          url.searchParams.set(key, value.toISOString());
+          searchParams.set(key, value.toISOString());
         }
       } else if (typeof value === 'object') {
-        url.searchParams.set(key, JSON.stringify(value));
+        searchParams.set(key, JSON.stringify(value));
       } else {
-        url.searchParams.set(key, String(value));
+        searchParams.set(key, String(value));
       }
     } else {
-      url.searchParams.delete(key);
+      searchParams.delete(key);
     }
   });
+  if (isHashRouterUrl(url)) {
+    const queryIndex = url.hash.indexOf('?');
+    const hashPath =
+      queryIndex === -1 ? url.hash : url.hash.slice(0, queryIndex);
+    const nextSearch = searchParams.toString();
+    url.hash = `${hashPath}${nextSearch ? `?${nextSearch}` : ''}`;
+  }
   return url;
 }
 
@@ -59,8 +96,7 @@ function parseValue(
   }
   if (Array.isArray(type)) {
     return (type.find((item) => item == value) ?? defaultParams[key]) as
-      | string
-      | number;
+      string | number;
   }
   return value as string | number | boolean | string[];
 }
@@ -70,12 +106,12 @@ export function useUrlSearchParams(
   config: { disabled?: boolean } = { disabled: false },
 ): [
   Record<string, string | number | boolean | string[]>,
-  (value: Record<string, string | number>) => void,
+  (value: Record<string, unknown>) => void,
 ] {
   const [, forceUpdate] = useState<Record<string, unknown>>();
   const locationSearch =
     typeof window !== 'undefined' && window.location
-      ? window.location.search
+      ? readLocationSearchString()
       : undefined;
 
   /** disabled 时与上游包一致，使用空对象占位（勿改为 URLSearchParams，以免影响 toString 比较逻辑） */
@@ -125,14 +161,16 @@ export function useUrlSearchParams(
       return;
     }
     const url = setQueryToCurrentUrl(newParams);
-    if (window.location.search !== url.search) {
-      window.history.replaceState({}, '', url.toString());
+    const currentSearch = readLocationSearchString();
+    const nextSearch = getSearchString(url);
+    if (currentSearch !== nextSearch) {
+      window.history.replaceState(window.history.state, '', url.toString());
     }
     const prev =
       urlSearchParams instanceof URLSearchParams
         ? urlSearchParams.toString()
         : Object.prototype.toString.call(urlSearchParams);
-    if (prev !== url.searchParams.toString()) {
+    if (prev !== nextSearch) {
       forceUpdate({});
     }
   }
@@ -145,10 +183,9 @@ export function useUrlSearchParams(
       return;
     }
     redirectToNewSearchParams({ ...initial, ...params });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 对齐 @umijs/use-params：仅随 params / disabled 同步
   }, [config.disabled, params]);
 
-  const setParams = (newParams: Record<string, string | number>) => {
+  const setParams = (newParams: Record<string, unknown>) => {
     redirectToNewSearchParams(newParams);
   };
 
@@ -163,8 +200,10 @@ export function useUrlSearchParams(
       forceUpdate({});
     };
     window.addEventListener('popstate', onPopState);
+    window.addEventListener('hashchange', onPopState);
     return () => {
       window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('hashchange', onPopState);
     };
   }, [config.disabled]);
 

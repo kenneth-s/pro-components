@@ -14,6 +14,22 @@ afterEach(() => {
   cleanup();
 });
 
+type Account = { data: { name: string } };
+
+const actEnvironment = globalThis as typeof globalThis & {
+  IS_REACT_ACT_ENVIRONMENT?: boolean;
+};
+
+const deferredAccount = () => {
+  let resolve!: (value: Account) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<Account>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
 describe('descriptions', () => {
   it('🥩 descriptions render valueEnum when data = 0', async () => {
     const { container } = render(
@@ -202,6 +218,242 @@ describe('descriptions', () => {
       // 因为有 loading 的控制，所有只会触发两次
       expect(fn).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('shows the current record when params change during a request', async () => {
+    let resolveFirst!: (value: { data: { name: string } }) => void;
+    const first = new Promise<{ data: { name: string } }>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const request = vi.fn(
+      async (params: Record<string, unknown> | undefined) =>
+        params?.id === 1 ? first : { data: { name: 'Second account' } },
+    );
+    const renderAccount = (id: number) => (
+      <ProDescriptions
+        params={{ id }}
+        request={request}
+        columns={[{ title: 'Account', dataIndex: 'name' }]}
+      />
+    );
+    const view = render(renderAccount(1));
+    await waitFor(() => expect(request).toHaveBeenCalledWith({ id: 1 }));
+    view.rerender(renderAccount(2));
+    expect(await view.findByText('Second account')).toBeInTheDocument();
+
+    await act(async () => resolveFirst({ data: { name: 'First account' } }));
+    expect(view.queryByText('First account')).not.toBeInTheDocument();
+    expect(view.getByText('Second account')).toBeInTheDocument();
+  });
+
+  it('ignores a superseded request that settles before the current one', async () => {
+    const first = deferredAccount();
+    const second = deferredAccount();
+    const request = vi.fn((params?: Record<string, unknown>) =>
+      params?.id === 1 ? first.promise : second.promise,
+    );
+    const onDataSourceChange = vi.fn();
+    const onLoadingChange = vi.fn();
+    const renderAccount = (id: number) => (
+      <ProDescriptions
+        params={{ id }}
+        request={request}
+        columns={[{ title: 'Account', dataIndex: 'name' }]}
+        onDataSourceChange={onDataSourceChange}
+        onLoadingChange={onLoadingChange}
+      />
+    );
+    const view = render(renderAccount(1));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    view.rerender(renderAccount(2));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+
+    await act(async () => first.resolve({ data: { name: 'First account' } }));
+    // 旧请求先回来：不发布数据、不关 loading
+    expect(view.queryByText('First account')).not.toBeInTheDocument();
+    expect(onDataSourceChange).not.toHaveBeenCalled();
+    expect(onLoadingChange).not.toHaveBeenCalledWith(false);
+    expect(view.baseElement.querySelector('.ant-skeleton')).toBeTruthy();
+
+    await act(async () => second.resolve({ data: { name: 'Second account' } }));
+    expect(view.getByText('Second account')).toBeInTheDocument();
+    expect(view.baseElement.querySelector('.ant-skeleton')).toBeNull();
+    expect(onDataSourceChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report the failure of a superseded request', async () => {
+    const first = deferredAccount();
+    const second = deferredAccount();
+    const request = vi.fn((params?: Record<string, unknown>) =>
+      params?.id === 1 ? first.promise : second.promise,
+    );
+    const onRequestError = vi.fn();
+    const renderAccount = (id: number) => (
+      <ProDescriptions
+        params={{ id }}
+        request={request}
+        columns={[{ title: 'Account', dataIndex: 'name' }]}
+        onRequestError={onRequestError}
+      />
+    );
+    const view = render(renderAccount(1));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    view.rerender(renderAccount(2));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+
+    await act(async () => first.reject(new Error('stale failure')));
+    expect(onRequestError).not.toHaveBeenCalled();
+    expect(view.baseElement.querySelector('.ant-skeleton')).toBeTruthy();
+
+    await act(async () => second.resolve({ data: { name: 'Second account' } }));
+    expect(view.getByText('Second account')).toBeInTheDocument();
+    expect(onRequestError).not.toHaveBeenCalled();
+  });
+
+  it('clears loading when request is removed during a pending request', async () => {
+    const pending = deferredAccount();
+    const onDataSourceChange = vi.fn();
+    const renderAccount = (withRequest: boolean) => (
+      <ProDescriptions
+        request={withRequest ? () => pending.promise : undefined}
+        dataSource={withRequest ? undefined : { name: 'Local account' }}
+        columns={[{ title: 'Account', dataIndex: 'name' }]}
+        onDataSourceChange={onDataSourceChange}
+      />
+    );
+    const view = render(renderAccount(true));
+    await waitFor(() =>
+      expect(view.baseElement.querySelector('.ant-skeleton')).toBeTruthy(),
+    );
+
+    view.rerender(renderAccount(false));
+    expect(await view.findByText('Local account')).toBeInTheDocument();
+    expect(view.baseElement.querySelector('.ant-skeleton')).toBeNull();
+
+    await act(async () => pending.resolve({ data: { name: 'First account' } }));
+    expect(view.queryByText('First account')).not.toBeInTheDocument();
+    expect(view.getByText('Local account')).toBeInTheDocument();
+    expect(onDataSourceChange).not.toHaveBeenCalled();
+  });
+
+  it('reloads the committed params while a transition is suspended', async () => {
+    const requests: {
+      params?: Record<string, unknown>;
+      pending: ReturnType<typeof deferredAccount>;
+    }[] = [];
+    const request = vi.fn((params?: Record<string, unknown>) => {
+      const pending = deferredAccount();
+      requests.push({ params, pending });
+      return pending.promise;
+    });
+    const actionRef = React.createRef<ProCoreActionType>();
+    const renderedIds: number[] = [];
+    let startTransition!: () => void;
+    const Never = () => {
+      throw new Promise(() => {});
+    };
+    const Harness = () => {
+      const [id, setId] = React.useState(1);
+      const [suspend, setSuspend] = React.useState(false);
+      startTransition = () => {
+        React.startTransition(() => {
+          setSuspend(true);
+          setId(2);
+        });
+      };
+      renderedIds.push(id);
+      return (
+        <>
+          <span>params: {id}</span>
+          <ProDescriptions
+            actionRef={actionRef}
+            params={{ id }}
+            request={request}
+            columns={[{ title: 'Account', dataIndex: 'name' }]}
+          />
+          <React.Suspense fallback={null}>
+            {suspend ? <Never /> : null}
+          </React.Suspense>
+        </>
+      );
+    };
+    const view = render(<Harness />);
+    await waitFor(() => expect(requests.length).toBe(1));
+
+    // transition 会先用新 params 渲染组件，再因兄弟组件挂起而整体不提交
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      startTransition();
+      await waitFor(() => expect(renderedIds).toContain(2));
+      expect(view.getByText('params: 1')).toBeInTheDocument();
+      act(() => {
+        void actionRef.current?.reload();
+      });
+      // 未提交的 params 不应触发请求，也不应顶掉当前参数的在途请求
+      expect(requests.map((item) => item.params)).toEqual([{ id: 1 }]);
+    } finally {
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+
+    await act(async () =>
+      requests[0].pending.resolve({ data: { name: 'First account' } }),
+    );
+    expect(view.getByText('First account')).toBeInTheDocument();
+  });
+
+  it('notifies loading through the committed callback while a transition is suspended', async () => {
+    const pending = deferredAccount();
+    const request = vi.fn(() => pending.promise);
+    const loadingCalls: { id: number; loading?: boolean }[] = [];
+    const renderedIds: number[] = [];
+    let startTransition!: () => void;
+    const Never = () => {
+      throw new Promise(() => {});
+    };
+    const Harness = () => {
+      const [id, setId] = React.useState(1);
+      const [suspend, setSuspend] = React.useState(false);
+      startTransition = () => {
+        React.startTransition(() => {
+          setSuspend(true);
+          setId(2);
+        });
+      };
+      renderedIds.push(id);
+      return (
+        <>
+          <span>params: {id}</span>
+          <ProDescriptions
+            params={{ id }}
+            request={request}
+            columns={[{ title: 'Account', dataIndex: 'name' }]}
+            onLoadingChange={(loading) => loadingCalls.push({ id, loading })}
+          />
+          <React.Suspense fallback={null}>
+            {suspend ? <Never /> : null}
+          </React.Suspense>
+        </>
+      );
+    };
+    const view = render(<Harness />);
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      startTransition();
+      await waitFor(() => expect(renderedIds).toContain(2));
+    } finally {
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    expect(view.getByText('params: 1')).toBeInTheDocument();
+
+    await act(async () => pending.resolve({ data: { name: 'First account' } }));
+    expect(view.getByText('First account')).toBeInTheDocument();
+    // loading 通知只能来自已提交的那次渲染，未提交的 params 不应收到
+    expect(loadingCalls).toEqual([
+      { id: 1, loading: true },
+      { id: 1, loading: false },
+    ]);
   });
 
   it('🥩 test reload by params', async () => {
@@ -427,6 +679,58 @@ describe('descriptions', () => {
     wrapper.unmount();
   });
 
+  it('🐛 #9141 formats ISO timestamps with microseconds and ellipsis', async () => {
+    const wrapper = render(
+      <ProDescriptions
+        dataSource={{ sentAt: '2025-06-24T21:45:50.642678+08:00' }}
+        columns={[
+          {
+            title: 'Sent at',
+            dataIndex: 'sentAt',
+            valueType: 'dateTime',
+            ellipsis: true,
+          },
+        ]}
+      />,
+    );
+
+    const content = wrapper.container.querySelector(
+      '.ant-descriptions-item-content',
+    );
+    await waitFor(() => {
+      expect(content).toHaveTextContent(/2025-06-\d{2} \d{2}:45:50/);
+      expect(content).not.toHaveTextContent('Invalid Date');
+    });
+  });
+
+  it('🐛 styles 属性应透传给 Descriptions 且保留内置默认 minWidth', async () => {
+    const html = render(
+      <ProDescriptions
+        title="标题"
+        dataSource={{ id: 'text' }}
+        columns={[{ title: '文本', dataIndex: 'id' }]}
+        styles={{
+          title: { color: '#ff4d4f' },
+          content: { color: '#1677ff' },
+        }}
+      />,
+    );
+
+    const titleEl = html.container.querySelector<HTMLElement>(
+      '.ant-descriptions-title',
+    );
+    const contentEl = html.container.querySelector<HTMLElement>(
+      '.ant-descriptions-item-content',
+    );
+
+    expect(titleEl).toBeTruthy();
+    // happy-dom 不做颜色标准化，保留原始十六进制值
+    expect(titleEl?.style.color).toBe('#ff4d4f');
+    expect(contentEl?.style.color).toBe('#1677ff');
+    // 内置的 content minWidth: 0 默认值不应被用户的 styles 覆盖丢失
+    expect(contentEl?.style.minWidth).toBe('0');
+  });
+
   it('🐛 copyable 复制 renderText 返回 JSX 时应使用原始值而非 [object Object]', async () => {
     const RAW_VALUE = '13800138000';
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
@@ -459,7 +763,7 @@ describe('descriptions', () => {
                       <Badge status="error" />
                     )}
                     &nbsp;
-                    {text}
+                    {text as React.ReactNode}
                   </span>
                 ) : (
                   text

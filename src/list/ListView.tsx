@@ -22,6 +22,7 @@ import { ProListContainer } from './ProListBase';
 
 type ListSlotColumn<RecordType> = TableColumnType<RecordType> & {
   listSlot: string;
+  cardActionProps?: 'extra' | 'actions';
 };
 type Key = React.Key;
 
@@ -46,6 +47,10 @@ export type ListViewProps<RecordType> = Omit<
     dataSource: readonly RecordType[];
     itemRender?: ProListItemRender<RecordType>;
     actionRef: React.MutableRefObject<ActionType | undefined>;
+    /** #7421: 何时展示 actions，'hover' 时悬浮列表项才显示 */
+    showActions?: 'hover' | 'always';
+    /** #7421: 何时展示 extra，'hover' 时悬浮列表项才显示 */
+    showExtra?: 'hover' | 'always';
     // 当非卡片模式时，用于为每一行的项目绑定事件，用户设置 `grid`时将会失效
     onRow?: GetComponentProps<RecordType>;
     // 兼容普通和卡片模式的事件绑定，代表每一个项目的事件，是对`onRow`的补充
@@ -75,6 +80,8 @@ function ListView<RecordType extends AnyObject>(
     expandable: expandableConfig,
     rowSelection,
     pagination, // List 的 pagination 默认是 false
+    showActions,
+    showExtra,
     onRow,
     onItem,
     rowClassName,
@@ -95,7 +102,7 @@ function ListView<RecordType extends AnyObject>(
     }
 
     return (record: RecordType, index?: number) =>
-      (record as any)[rowKey as string] || index;
+      record[rowKey as string] || index;
   }, [rowKey]);
 
   const [getRecordByKey] = useLazyKVMap(dataSource, 'children', getRowKey);
@@ -152,7 +159,7 @@ function ListView<RecordType extends AnyObject>(
       expandType: 'row',
       childrenColumnName: 'children',
       locale: {},
-    } as any,
+    },
     rowSelection,
   );
 
@@ -223,11 +230,19 @@ function ListView<RecordType extends AnyObject>(
         ? get(item, dataIndex as string[])
         : item[dataIndex];
 
+      if (
+        column.listSlot === 'actions' &&
+        column.cardActionProps === 'actions'
+      ) {
+        listItemProps.cardActionProps = 'actions';
+      }
+
       const data = column.render
         ? column.render(rawData, item, index)
         : rawData;
       const propKey = column.listSlot === 'aside' ? 'extra' : column.listSlot;
-      if (data !== '-') (listItemProps as any)[propKey] = data;
+      if (data !== '-')
+        (listItemProps as Record<string, unknown>)[propKey] = data;
     });
     const checkboxDom = selectItemDom?.render?.(
       item,
@@ -235,8 +250,13 @@ function ListView<RecordType extends AnyObject>(
       index,
     ) as React.ReactNode;
 
+    // #9779: getCheckboxProps 返回 disabled 的行在卡片模式下同样不可选中
+    const checkboxDisabled = React.isValidElement(checkboxDom)
+      ? !!checkboxDom.props?.disabled
+      : false;
+
     const { isEditable, recordKey } =
-      actionRef.current?.isEditable({ ...item, index }) || {};
+      actionRef.current?.isEditable(item, index) || {};
 
     const itemKey = getRowKey(item, index);
     const isChecked = selectedKeySet.has(itemKey);
@@ -245,9 +265,10 @@ function ListView<RecordType extends AnyObject>(
       ? {
           ...gridCardStaticProps,
           checked: isChecked,
+          disabled: checkboxDisabled || !!gridCardStaticProps.disabled,
           onChange: React.isValidElement(checkboxDom)
             ? (changeChecked: boolean) =>
-                ((checkboxDom as React.JSX.Element)?.props as any)?.onChange({
+                (checkboxDom as React.JSX.Element)?.props?.onChange({
                   nativeEvent: {},
                   target: { checked: changeChecked },
                   changeChecked,
@@ -269,6 +290,8 @@ function ListView<RecordType extends AnyObject>(
         index={index}
         record={item}
         item={item}
+        showActions={showActions}
+        showExtra={showExtra}
         itemTitleRender={itemTitleRender}
         itemHeaderRender={itemHeaderRender}
         rowSupportExpand={!rowExpandable || rowExpandable(item)}

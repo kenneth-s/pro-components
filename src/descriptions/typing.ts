@@ -1,5 +1,4 @@
 import type { DescriptionsProps, FormProps } from 'antd';
-import type { DescriptionsItemProps as AntdDescriptionsCellProps } from 'antd/es/descriptions/Item';
 import type React from 'react';
 import type { ProFieldFCMode } from '../provider';
 import type {
@@ -7,13 +6,13 @@ import type {
   ProCoreActionType,
   ProEllipsis,
   ProSchema,
-  ProSchemaComponentTypes,
   RowEditableConfig,
   UseEditableMapUtilType,
 } from '../utils';
+import type { DescriptionsItemProps as AntdDescriptionsCellProps } from '../utils/antdTypes';
 import type { ProDescriptionsRequestResult } from './useFetchData';
 
-/** antd Descriptions 单元格 props，与 `antd/es/descriptions/Item` 对齐 */
+/** antd Descriptions 单元格 props，与 `antd` 对齐 */
 export type DescriptionsItemProps = AntdDescriptionsCellProps;
 
 type ProDescriptionsCellLayout = Omit<
@@ -41,7 +40,7 @@ export type ProDescriptionsColumn<
     order?: number;
     index?: number;
   },
-  ProSchemaComponentTypes,
+  'descriptions',
   TValueType
 >;
 
@@ -65,7 +64,7 @@ export type ProDescriptionsItemProps<
  * 用 Partial 包裹是因为非 editable 模式下这些方法不会被挂载。
  */
 export type ProDescriptionsActionType<
-  TRecord extends Record<string, any> = Record<string, any>,
+  TRecord extends object = Record<string, unknown>,
 > = ProCoreActionType<{}, Partial<UseEditableMapUtilType>> & {
   /** 当前 description 持有的数据源（单条记录） */
   dataSource: TRecord | undefined;
@@ -74,7 +73,7 @@ export type ProDescriptionsActionType<
 };
 
 export type ProDescriptionsProps<
-  TRecord extends Record<string, any> = Record<string, any>,
+  TRecord extends object = Record<string, unknown>,
   TValueType = 'text',
 > = Omit<DescriptionsProps, 'children' | 'items'> & {
   params?: Record<string, unknown>;
@@ -89,7 +88,11 @@ export type ProDescriptionsProps<
    * 使用时建议显式声明为 `ProDescriptionsActionType<TRecord>` 以拿到完整类型提示。
    */
   actionRef?: React.MutableRefObject<
-    ProDescriptionsActionType<any> | ProCoreActionType<any> | undefined
+    | ProDescriptionsActionType<TRecord>
+    | ProDescriptionsActionType
+    | ProCoreActionType
+    | null
+    | undefined
   >;
   loading?: boolean;
   onLoadingChange?: (loading?: boolean) => void;

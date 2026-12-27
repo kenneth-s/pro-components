@@ -44,13 +44,13 @@ export type ProListMeta<T> = Pick<
   key?: React.Key;
 };
 
-type ProListMetaAction<T> = ProListMeta<T>;
+type ProListMetaAction<T> = ProListMeta<T> & {
+  /** Map list actions to the card's `extra` or `actions` slot. */
+  cardActionProps?: 'extra' | 'actions';
+};
 
-type IfAny<T, Y, N> = 0 extends 1 & T ? Y : N;
-type IsAny<T> = IfAny<T, true, false>;
-
-export type BaseProListMetas<T = any> = {
-  [key: string]: any;
+export type BaseProListMetas<T = Record<string, unknown>> = {
+  [key: string]: unknown;
   type?: ProListMeta<T>;
   title?: ProListMeta<T>;
   subTitle?: ProListMeta<T>;
@@ -63,8 +63,8 @@ export type BaseProListMetas<T = any> = {
 /**
  * @deprecated 推荐使用 columns + listSlot 的方式，与 ProTable 共用同一套 API
  */
-export type ProListMetas<T = any> = BaseProListMetas<T> & {
-  [key in keyof T]?: IsAny<T> extends true
+export type ProListMetas<T = Record<string, unknown>> = BaseProListMetas<T> & {
+  [key in keyof T]?: string extends keyof T
     ? ProListMetaAction<T>
     : ProListMeta<T>;
 };
@@ -75,8 +75,8 @@ export type GetComponentProps<RecordType> = (
 ) => React.HTMLAttributes<HTMLElement>;
 
 export type ProListProps<
-  RecordType = any,
-  Params = Record<string, any>,
+  RecordType = Record<string, unknown>,
+  Params = Record<string, unknown>,
   ValueType = 'text',
 > = Omit<ProTableProps<RecordType, Params, ValueType>, 'size' | 'footer'> &
   Omit<ListProps<RecordType>, 'rowKey'> & {
@@ -97,6 +97,10 @@ export type ProListProps<
     onRow?: GetComponentProps<RecordType>;
     onItem?: GetComponentProps<RecordType>;
     itemCardProps?: CheckCardProps;
+    /** #7421: 何时展示 actions，'hover' 时悬浮或聚焦列表项才显示 */
+    showActions?: 'hover' | 'always';
+    /** #7421: 何时展示 extra，'hover' 时悬浮列表项才显示（CardList 模式下不生效） */
+    showExtra?: 'hover' | 'always';
     rowClassName?: string | ((item: RecordType, index: number) => string);
     itemHeaderRender?: ItemProps<RecordType>['itemHeaderRender'];
     itemTitleRender?: ItemProps<RecordType>['itemTitleRender'];
@@ -122,7 +126,7 @@ function metasToColumns<RecordType>(
   metas: ProListMetas<RecordType>,
 ): ProColumnType<RecordType>[] {
   return Object.keys(metas).map((key) => {
-    const meta = metas[key] || {};
+    const meta = (metas[key] || {}) as ProListMeta<RecordType>;
     const valueType = meta.valueType || DEFAULT_VALUE_TYPE_MAP[key];
     return {
       listSlot: key,
@@ -148,8 +152,8 @@ function enrichColumnsWithDefaults<RecordType>(
 }
 
 function InternalProList<
-  RecordType extends Record<string, any>,
-  U extends Record<string, any> = Record<string, any>,
+  RecordType extends object,
+  U extends object = Record<string, unknown>,
 >(props: ProListProps<RecordType, U>) {
   const {
     metas,
@@ -169,6 +173,8 @@ function InternalProList<
     itemRender,
     grid,
     itemCardProps,
+    showActions,
+    showExtra,
     onRow,
     onItem,
     rowClassName,
@@ -241,6 +247,8 @@ function InternalProList<
         rowKey={rowKey}
         expandable={expandable}
         rowSelection={propRowSelection === false ? undefined : rowSelection}
+        showActions={showActions}
+        showExtra={showExtra}
         pagination={pagination as PaginationProps}
         itemLayout={itemLayout}
         loading={loading}
@@ -250,14 +258,15 @@ function InternalProList<
         rowClassName={rowClassName}
         locale={locale}
         hashId={hashId}
+        scroll={props.scroll}
       />
     ),
   );
 
   return wrapSSR(
-    <ProTable<RecordType, U>
+    <ProTable<RecordType, { [K in keyof U]: U[K] }>
       tooltip={tooltip}
-      {...(rest as any)}
+      {...(rest as ProTableProps<RecordType, U>)}
       actionRef={actionRef}
       pagination={propsPagination}
       type="list"
@@ -274,8 +283,8 @@ function InternalProList<
 
 /** BaseProList 默认隐藏卡片、搜索和工具栏 */
 function BaseProList<
-  RecordType extends Record<string, any>,
-  U extends Record<string, any> = Record<string, any>,
+  RecordType extends object,
+  U extends object = Record<string, unknown>,
 >(props: ProListProps<RecordType, U>) {
   return (
     <ProConfigProvider needDeps>
@@ -290,8 +299,8 @@ function BaseProList<
 }
 
 function ProList<
-  RecordType extends Record<string, any>,
-  U extends Record<string, any> = Record<string, any>,
+  RecordType extends object,
+  U extends object = Record<string, unknown>,
 >(props: ProListProps<RecordType, U>) {
   return (
     <ProConfigProvider needDeps>

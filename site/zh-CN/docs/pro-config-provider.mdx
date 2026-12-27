@@ -1,0 +1,231 @@
+---
+title: ProConfigProvider
+order: 3
+---
+
+# ProConfigProvider
+
+`ProConfigProvider`
+为其子树中的 ProComponents 提供统一配置。常见用途包括覆盖主题 Token、切换深色主题、注册自定义
+`valueType` 和配置国际化。
+
+应用仍应使用 antd 的 `ConfigProvider` 配置 antd 组件。`ProConfigProvider`
+会读取外层 antd 配置，并把相关主题和语言信息传给 ProComponents。
+
+## 基础用法
+
+```tsx | pure
+import { ProConfigProvider, ProTable } from '@ant-design/pro-components';
+import { ConfigProvider } from 'antd';
+import zhCN from 'antd/locale/zh_CN';
+
+export default () => (
+  <ConfigProvider locale={zhCN} theme={{ token: { borderRadius: 6 } }}>
+    <ProConfigProvider token={{ colorPrimary: '#722ed1' }}>
+      <ProTable
+        columns={[]}
+        request={async () => ({ data: [], success: true })}
+      />
+    </ProConfigProvider>
+  </ConfigProvider>
+);
+```
+
+嵌套的 `ProConfigProvider` 会继承外层配置，并合并
+`token`。离组件最近的显式配置优先。
+
+## 统一设置表单清除按钮
+
+在 antd `ConfigProvider` 上分别配置 `input.allowClear` 和 `select.allowClear`。下面的示例隐藏了姓名和城市的清除按钮，昵称字段通过 `fieldProps` 单独开启。字段级配置优先，未配置时沿用组件默认行为。
+
+```tsx | pure
+import { ProForm, ProFormSelect, ProFormText } from '@ant-design/pro-components';
+import { ConfigProvider } from 'antd';
+
+export default () => (
+  <ConfigProvider input={{ allowClear: false }} select={{ allowClear: false }}>
+    <ProForm>
+      <ProFormText name="name" />
+      <ProFormSelect name="city" options={[{ label: 'Shanghai', value: 'sh' }]} />
+      <ProFormText name="nickname" fieldProps={{ allowClear: true }} />
+    </ProForm>
+  </ConfigProvider>
+);
+```
+
+## 零运行时样式（antd 6）
+
+外层 `ConfigProvider` 设置 `theme.zeroRuntime: true`
+后，ProComponents 也会停止在浏览器中注册组件样式。默认 `ant`
+前缀和默认主题可直接引入官方产物：
+
+```tsx | pure
+// 应用入口，在组件样式之前引入
+import '@ant-design/pro-components/zero-runtime.css';
+import { ProCard } from '@ant-design/pro-components';
+import { ConfigProvider } from 'antd';
+
+export default () => (
+  <ConfigProvider theme={{ hashed: false, cssVar: {}, zeroRuntime: true }}>
+    <ProCard title="Example">Content</ProCard>
+  </ConfigProvider>
+);
+```
+
+官方 CSS 使用 antd 6 cssVar，颜色、边框、透明度派生色及布局背景会随 `--ant-*`
+变量切换。请保持静态 CSS 与应用的 `hashed: false`
+配置一致。`zero-runtime.css` 按顺序加载 antd 和 ProComponents 的样式。已经引入 `antd/dist/antd.css` 的应用只需在其后引入 `@ant-design/pro-components/dist/pro-components.css`，避免重复加载。
+
+`ProLayout` 的 `token.header.heightLayoutHeader` 会同步更新页头和固定侧栏的起始位置。顶部导航子菜单默认沿用自定义 `colorBgHeader`，也可单独指定 `colorBgMenuElevated`。SSR 使用 `StyleProvider layer` 时，请尽量让 antd、ProComponents 和样式提取工具共用同一个 `@ant-design/cssinjs` 实例，以便服务端提取完整的样式。
+
+自定义前缀或主题时，在 Node 构建流程中使用全量抽取。`prefixCls`
+会同时作为默认 CSS 变量前缀，`zeroRuntime` 仅在抽取子树中临时关闭：
+
+```tsx | pure
+// scripts/extract-pro-style.tsx
+import { writeFileSync } from 'node:fs';
+import { extractAllProStyle } from '@ant-design/pro-components/static-style-extract';
+
+const css = extractAllProStyle({
+  prefixCls: 'topiam',
+  customTheme: {
+    cssVar: { prefix: 'topiam' },
+    token: { colorPrimary: '#123456' },
+    zeroRuntime: true,
+  },
+});
+writeFileSync('src/pro-components.css', css);
+```
+
+如果自定义渲染函数使用了懒加载的 `ProField`，请从 `@ant-design/pro-components` 引入 `preloadAllProFieldValueTypes`，在同步抽取前执行 `await preloadAllProFieldValueTypes()`。
+
+先在应用构建前运行该脚本，例如
+`npx tsx scripts/extract-pro-style.tsx`，并在应用入口导入生成的
+`src/pro-components.css`（与按相同前缀抽取的 antd 样式一起引入）。应用中使用
+`<ConfigProvider prefixCls="topiam" theme={{ hashed: false, cssVar: { prefix: 'topiam' }, token: { colorPrimary: '#123456' }, zeroRuntime: true }}>`，使类名、变量及主题配置与抽取时一致。
+
+`extractAllProStyle`
+默认覆盖内置 Layout、Table、Form、Descriptions、Card、List、Field、Skeleton 和常用控件的 SSR 可渲染状态。可用
+`includes` / `excludes` 筛选稳定组件名；`customizeRender`
+可覆盖某个内置场景或补充业务特有状态，`wrap` 可添加应用 Provider，返回默认是无
+`<style>`
+标签的纯 CSS（`plain: true`）。SSR 不会执行交互和 effect，业务自定义 valueType、异步字段或交互后才出现的状态应通过
+`customizeRender` 补充。
+
+原有的 `extractProStyle(node)`
+保持兼容：它只抽取调用方提供的组件树，不会自动关闭
+`zeroRuntime`。切换结构不同的主题时，需要提供对应的静态 CSS；`zeroRuntime`
+在组件首次挂载时确定，运行中更改需要重新挂载组件树。
+
+## 自定义 valueType
+
+`valueTypeMap`
+可以为 ProTable、ProDescriptions、ProFormField 等基于 ProField 的组件注册展示态和编辑态渲染器。
+
+```tsx | pure
+import { ProConfigProvider, ProTable, type ProRenderFieldPropsType } from '@ant-design/pro-components';
+import { Input, Tag } from 'antd';
+
+const valueTypeMap: Record<string, ProRenderFieldPropsType> = {
+  badgeText: {
+    render: (text: unknown) => <Tag color="blue">{String(text ?? '')}</Tag>,
+    formItemRender: (_text, props) => (
+      <Input {...props.fieldProps} />
+    ),
+  },
+};
+
+export default () => (
+  <ProConfigProvider valueTypeMap={valueTypeMap}>
+    <ProTable<{ status: string }, Record<string, unknown>, 'badgeText'>
+      columns={[{ dataIndex: 'status', valueType: 'badgeText' }]}
+    />
+  </ProConfigProvider>
+);
+```
+
+通过 ProTable 的第三个泛型参数声明自定义列类型 `badgeText`。
+
+## 按需加载单个语言包
+
+默认入口会根据外层 antd `locale` 自动选择 `zh-CN`、`zh-TW`、`en-US`、`en-GB`、`it-IT`、`ko-KR` 和 `ru-RU` 的完整 ProComponents 文案，不会打包其他完整语言包。
+
+使用其他语言时，从 locale 入口只引入对应的 intl 实例，并通过 `intl` 传入。具名引入可以被 tree shaking，未引入的语言不会进入应用产物：
+
+```tsx | pure
+import { ProConfigProvider } from '@ant-design/pro-components';
+import { frFRIntl } from '@ant-design/pro-components/locale';
+import { ConfigProvider } from 'antd';
+import frFR from 'antd/locale/fr_FR';
+
+export default () => (
+  <ConfigProvider locale={frFR}>
+    <ProConfigProvider intl={frFRIntl}>{/* application */}</ProConfigProvider>
+  </ConfigProvider>
+);
+```
+
+未显式传入 `intl` 时，字段占位文案、开关文案和货币符号仍会通过精简的字段文案快照跟随 antd `locale`。其他 ProComponents 文案会回退为中文，直到传入对应的 intl 实例。
+
+## 构建时裁剪语言资源 {#locale-build}
+
+仅需要简体中文时，使用 `locale: false` 或 `locale: 'zh-CN'`。需要多种语言时传入语言列表。下面的配置只保留简体中文和美式英语，适用于 Vite。Rollup 可在 `plugins` 中使用同一个插件。
+
+```ts | pure
+// vite.config.ts
+import { defineConfig } from 'vite';
+import { proComponentsLocales } from '@ant-design/pro-components/locale-plugin';
+
+export default defineConfig({
+  plugins: [proComponentsLocales({ locale: ['zh-CN', 'en-US'] })],
+});
+```
+
+Webpack 和 Rspack 项目可以使用以下规则。Umi 项目可以通过 `chainWebpack` 注册同一个 loader。请确保参与构建的是 ESM 源文件，预打包工具需要排除 `@ant-design/pro-components`。
+
+```js
+// webpack.config.cjs
+module.exports = {
+  module: {
+    rules: [
+      {
+        test: /[\\/]@ant-design[\\/]pro-components[\\/]es[\\/].*\.js$/,
+        enforce: 'pre',
+        loader: require.resolve('@ant-design/pro-components/locale-loader'),
+        options: { locale: false },
+      },
+    ],
+  },
+};
+```
+
+插件只处理 ProComponents 的 ESM 构建。未启用插件时沿用默认语言策略。`menu.locale: false` 只控制菜单翻译。antd 与 Day.js 的语言资源仍由应用配置。
+
+- `ProConfigProvider`、字段和 `intlMap` 共享选中的语言。先匹配地区，再匹配语言，未命中时优先回退到已保留的简体中文，否则使用列表中的第一种语言。
+- 类型声明包含所有受支持的语言，实际的 `intlMap` 只包含保留的语言。请通过 `intlMapKeys` 确认语言可用，或使用 `intlMap['fr-FR']?.getMessage(...)`。
+- 如果金额字段显式指定了未保留的地区，默认不显示货币符号，避免使用其他地区的符号。可保留该语言或通过 `customSymbol` 指定符号。
+- `SettingDrawer` 只保留列表中有对应翻译的语言。没有可用翻译时使用组件内置的默认文案。
+- 显式导入的语言实例仍会被打包。SSR 和客户端构建请使用相同的配置。
+
+## API
+
+| 参数             | 说明                                                              | 类型                                      | 默认值                              |
+| ---------------- | ----------------------------------------------------------------- | ----------------------------------------- | ----------------------------------- |
+| `children`       | 使用配置的子节点                                                  | `ReactNode`                               | -                                   |
+| `token`          | 覆盖 ProComponents Token；支持 antd 全局 Token 和 ProLayout Token | `DeepPartial<ProAliasToken>`              | `{}`                                |
+| `valueTypeMap`   | 注册或覆盖 `valueType` 的展示态和编辑态渲染器                     | `Record<string, ProRenderFieldPropsType>` | `{}`                                |
+| `dark`           | 在当前 antd 主题算法上启用或关闭深色算法                          | `boolean`                                 | 继承外层配置                        |
+| `hashed`         | 是否为 ProComponents 样式生成 hash 类名                           | `boolean`                                 | 生产环境为 `true`                   |
+| `prefixCls`      | ProComponents CSS 类名前缀                                        | `string`                                  | 基于 antd `prefixCls` 生成          |
+| `intl`           | 显式设置 ProComponents 文案；上方列出的常用语言可由外层 antd `locale` 自动推导  | `IntlType`                                | 根据 antd locale 推导，最后回退中文 |
+| `autoClearCache` | 使用独立 SWR 缓存，并在 Provider 卸载时清空                       | `boolean`                                 | `false`                             |
+| `needDeps`       | ProComponents 内部用于避免重复 Provider 的依赖标记                | `boolean`                                 | `false`                             |
+
+## 使用建议
+
+- 主题和语言的应用级配置放在根节点；仅在局部需要不同样式或渲染器时嵌套 Provider。
+- `hashed={false}`
+  适合需要稳定类名的调试或特殊集成场景。生产环境通常保留默认值，以减少样式冲突。
+- `autoClearCache`
+  适合测试、微应用或需要在卸载时隔离请求缓存的子树。普通应用无需设置。
+- `needDeps` 供组件库内部使用，业务代码无需设置。

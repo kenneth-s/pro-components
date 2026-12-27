@@ -1,6 +1,6 @@
 /**
  * zh-CN 是所有 locale 的**基准**：
- * - 其他 32 个 locale 文件通过 `import type { ProLocale } from './zh_CN'` 复用本文件推断出的类型
+ * - 其他 33 个 locale 文件通过 `import type { ProLocale } from './zh_CN'` 复用本文件推断出的类型
  * - 任何一个 locale 缺字段时，TS 会在编译期直接报错（而不是运行时静默 fallback）
  *
  * 新增文案的流程：先在此处加 key，再在各语言文件里补翻译，TS 会全程提示哪些文件还没补。
@@ -15,6 +15,21 @@ const zhCN = {
       clear: '清除',
       confirm: '确认',
       itemUnit: '项',
+    },
+    compactFilter: {
+      placeholder: '点击此处添加筛选条件',
+      add: '添加筛选',
+      expandAll: '查看全部',
+      noMore: '没有更多筛选条件了',
+      confirm: '确定',
+      cancel: '取消',
+      selectAll: '全选',
+      clear: '清除',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: '推荐',
     },
   },
   tableForm: {
@@ -79,15 +94,16 @@ const zhCN = {
     open: '打开',
     close: '关闭',
   },
+  captcha: {
+    getCaptcha: '获取验证码',
+    retryAfter: '{count} 秒后重新获取',
+  },
 } as const;
 
 /** 所有 locale 共享的基准类型，由 zh-CN 推断得出。 */
 export type ProLocale = {
-  -readonly [K in keyof typeof zhCN]: (typeof zhCN)[K] extends Record<
-    string,
-    any
-  >
-    ? { -readonly [P in keyof (typeof zhCN)[K]]: any }
+  -readonly [K in keyof typeof zhCN]: (typeof zhCN)[K] extends object
+    ? { -readonly [P in keyof (typeof zhCN)[K]]: unknown }
     : string;
 };
 

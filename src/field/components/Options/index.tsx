@@ -1,6 +1,6 @@
 import { ConfigProvider } from 'antd';
 import React, { useContext, useImperativeHandle } from 'react';
-import { proTheme } from '../../../provider';
+import { proTheme } from '../../../provider/useStyle';
 import type { ProFieldFC } from '../../types';
 
 const addArrayKeys = (doms: React.ReactNode[]) =>
@@ -34,15 +34,11 @@ const FieldOptions: ProFieldFC = (
   useImperativeHandle(ref, () => ({}));
 
   if (render) {
-    const doms = render(
-      text,
-      { mode: type, ...fieldProps },
-      <></>,
-    ) as unknown as React.ReactNode[];
+    const doms = render(text, { ...fieldProps, mode: type }, <></>);
 
-    if (!doms || doms?.length < 1 || !Array.isArray(doms)) {
-      return null;
-    }
+    if (!doms) return null;
+    if (!Array.isArray(doms)) return doms;
+    if (doms.length < 1) return null;
 
     return (
       <div

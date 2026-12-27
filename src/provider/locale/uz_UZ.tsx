@@ -11,6 +11,21 @@ const uzUZ: ProLocale = {
       confirm: 'OK',
       itemUnit: 'Pozitsiyalar',
     },
+    compactFilter: {
+      placeholder: 'Filtr shartlarini qoʻshish uchun shu yerni bosing',
+      add: 'Filtr qoʻshish',
+      expandAll: 'Barchasini koʻrish',
+      noMore: 'Boshqa filtr shartlari yoʻq',
+      confirm: 'Tasdiqlash',
+      cancel: 'Bekor qilish',
+      selectAll: 'Barchasini tanlash',
+      clear: 'Tozalash',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'Tavsiya etilgan',
+    },
   },
   tableForm: {
     search: 'Qidirish',
@@ -61,8 +76,7 @@ const uzUZ: ProLocale = {
     submitText: 'Kirish',
   },
   editableTable: {
-    onlyOneLineEditor:
-      'Bir vaqtning oʻzida faqat bitta qator tahrirlanishi mumkin',
+    onlyOneLineEditor: 'Bir vaqtning oʻzida faqat bitta qator tahrirlanishi mumkin',
     onlyAddOneLine: 'Bir vaqtning oʻzida faqat bitta qator qoʻshilishi mumkin',
     action: {
       save: 'Saqlash',
@@ -74,6 +88,10 @@ const uzUZ: ProLocale = {
   switch: {
     open: 'Ochish',
     close: 'Yopish',
+  },
+  captcha: {
+    getCaptcha: 'Tasdiqlash kodini olish',
+    retryAfter: '{count} soniyadan keyin qayta urinib ko‘ring',
   },
 };
 

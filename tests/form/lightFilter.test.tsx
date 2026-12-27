@@ -1,18 +1,36 @@
 import { LightFilter, ProFormText } from '@ant-design/pro-components';
-import { fireEvent, render, waitFor } from '@testing-library/react';
 import { ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import dayjs from 'dayjs';
-import zhCn from 'dayjs/locale/zh-cn';
 import advancedFormat from 'dayjs/plugin/advancedFormat';
 import weekOfYear from 'dayjs/plugin/weekOfYear';
+import zhCn from 'dayjs/locale/zh-cn';
+import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import type { ProFormInstance } from '../../src/form';
 import { dateArrayFormatter } from '../../src/utils/dateArrayFormatter';
 
 dayjs.extend(advancedFormat);
 dayjs.extend(weekOfYear);
 
 describe('LightFilter', () => {
+  it('🐛 #9166 should ignore validation rules when ignoreRules is true', async () => {
+    const formRef = React.createRef<ProFormInstance>();
+    render(
+      <LightFilter formRef={formRef} ignoreRules>
+        <LightFilter.input
+          name="requiredField"
+          label="Required"
+          rules={[{ required: true }]}
+        />
+      </LightFilter>,
+    );
+
+    await waitFor(() => expect(formRef.current).toBeTruthy());
+    await expect(formRef.current?.validateFields()).resolves.toEqual({});
+  });
+
   it(' 🪕 should not use light field label until using LightFilter field helpers', async () => {
     const { container } = render(
       <LightFilter>
@@ -75,6 +93,30 @@ describe('LightFilter', () => {
     });
     expect(fieldLabel).toBeTruthy();
     expect(fieldLabel?.textContent).toContain('initial value');
+  });
+
+  it(' 🪕 should read label value by valuePropName from formItemProps', async () => {
+    const { container } = render(
+      <LightFilter initialValues={{ name1: '配置值' }}>
+        <LightFilter.input
+          name="name1"
+          label="名称"
+          formItemProps={{ valuePropName: 'textValue' }}
+        />
+      </LightFilter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('.ant-pro-form-light-filter'),
+      ).toBeTruthy();
+    });
+
+    const fieldLabel = await waitFor(() => {
+      return container.querySelector('.ant-pro-core-field-label');
+    });
+    expect(fieldLabel).toBeTruthy();
+    expect(fieldLabel?.textContent).toContain('配置值');
   });
 
   it(' 🪕 should support variant', async () => {
@@ -148,6 +190,8 @@ describe('LightFilter', () => {
     });
     expect(fieldLabel).toBeTruthy();
     expect(fieldLabel?.textContent).toContain('名称');
+    expect(container.querySelectorAll('.ant-form-item-label')).toHaveLength(0);
+    expect(container.textContent?.match(/名称/g)).toHaveLength(1);
   });
 
   it(' 🪕 should support date picker', async () => {
@@ -290,6 +334,84 @@ describe('LightFilter', () => {
       '.ant-pro-core-field-dropdown-label',
     );
     expect(dropdownLabel).toBeTruthy();
+  });
+
+  it('🐛 #9499 resets collapse fields to their initial values', async () => {
+    const onValuesChange = vi.fn();
+    const { container, baseElement } = render(
+      <LightFilter
+        collapse
+        initialValues={{ name1: 'initial value' }}
+        onValuesChange={onValuesChange}
+      >
+        <ProFormText name="name1" label="名称" />
+      </LightFilter>,
+    );
+
+    fireEvent.click(
+      container.querySelector('.ant-pro-core-field-dropdown-label')!,
+    );
+    const input = await waitFor(() => {
+      const element = baseElement.querySelector<HTMLInputElement>(
+        '.ant-pro-core-field-dropdown-overlay input',
+      );
+      expect(element).toBeTruthy();
+      return element!;
+    });
+
+    fireEvent.change(input, { target: { value: 'changed value' } });
+    const resetButton = await waitFor(() => {
+      const element = baseElement.querySelector<HTMLButtonElement>(
+        '.ant-pro-core-dropdown-footer button',
+      );
+      expect(element).toBeTruthy();
+      return element!;
+    });
+    fireEvent.click(resetButton);
+
+    await waitFor(() => {
+      expect(baseElement.textContent).toContain('重置');
+      expect(input.value).toBe('initial value');
+      expect(onValuesChange).toHaveBeenLastCalledWith(
+        { name1: 'initial value' },
+        { name1: 'initial value' },
+      );
+    });
+  });
+
+  it('🐛 #9649 keeps the collapse popover open while typing', async () => {
+    const { container, baseElement } = render(
+      <LightFilter
+        collapse
+        popoverProps={{ classNames: { root: 'collapse-input-popover' } }}
+      >
+        <ProFormText label="Code" name="code" />
+      </LightFilter>,
+    );
+
+    fireEvent.click(
+      container.querySelector('.ant-pro-core-field-dropdown-label')!,
+    );
+    const input = await waitFor(() => {
+      const element = baseElement.querySelector<HTMLInputElement>(
+        '.collapse-input-popover input',
+      );
+      expect(element).toBeTruthy();
+      return element;
+    });
+
+    fireEvent.change(input!, { target: { value: 'group-code' } });
+
+    await waitFor(() => {
+      const popover = baseElement.querySelector('.collapse-input-popover');
+      expect(popover).toBeTruthy();
+      expect(popover?.classList.contains('ant-popover-hidden')).toBe(false);
+      expect(
+        baseElement.querySelector<HTMLInputElement>(
+          '.collapse-input-popover input',
+        )?.value,
+      ).toBe('group-code');
+    });
   });
 
   it(' 🪕 should support collapse mode with collapseLabel', async () => {
@@ -441,7 +563,10 @@ describe('LightFilter', () => {
           digitRange: [12, 34],
         }}
       >
-        <LightFilter.digitRange name="digitRange" label="数字范围" />
+        <LightFilter.digitRange
+          name="digitRange"
+          label="数字范围"
+        />
       </LightFilter>,
     );
 

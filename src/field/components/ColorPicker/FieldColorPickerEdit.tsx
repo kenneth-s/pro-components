@@ -2,10 +2,11 @@
 import { ColorPicker, ConfigProvider } from 'antd';
 import { clsx } from 'clsx';
 import { useContext } from 'react';
+import { useFieldIntl as useIntl } from '../../internal/useFieldIntl';
 import type { ProFieldFC } from '../../types';
 
 const DEFAULT_PRESETS = {
-  label: 'Recommended',
+  label: '推荐',
   colors: [
     '#F5222D',
     '#FA8C16',
@@ -39,16 +40,26 @@ type Props = Parameters<
   >
 >[0];
 
-export function FieldColorPickerEdit(props: Props, ref: any) {
+export function FieldColorPickerEdit(props: Props, ref: unknown) {
   const { text, mode: type, formItemRender, fieldProps } = props;
   const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
   const prefixCls = getPrefixCls('pro-field-color-picker');
+  const intl = useIntl();
 
-  const style = { display: 'table-cell', ...fieldProps.style };
+  const style = {
+    display: 'table-cell',
+    ...(fieldProps as ColorPickerProps | undefined)?.style,
+  };
+  const presets = [
+    {
+      label: intl.getMessage('field.colorPicker.recommended', '推荐'),
+      colors: DEFAULT_PRESETS.colors,
+    },
+  ];
   const dom = (
     <ColorPicker
-      ref={ref}
-      presets={[DEFAULT_PRESETS]}
+      {...{ ref }}
+      presets={presets}
       {...fieldProps}
       style={style}
       className={clsx({ [prefixCls]: true })}

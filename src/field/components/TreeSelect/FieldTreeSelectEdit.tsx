@@ -3,7 +3,7 @@ import { Spin, TreeSelect } from 'antd';
 import { clsx } from 'clsx';
 import React from 'react';
 import type { IntlType, ProFieldFCRenderProps } from '../../../provider';
-import { FieldLabel } from '../../../utils';
+import { FieldLabel } from '../../../utils/components/FieldLabel';
 import type { TreeSelectFieldProps } from './types';
 
 type TreeSelectShowSearchObject = Exclude<
@@ -15,7 +15,7 @@ export interface FieldTreeSelectEditProps {
   text: string;
   mode: 'edit';
   formItemRender?: (
-    text: any,
+    text: unknown,
     props: ProFieldFCRenderProps,
     dom: React.JSX.Element,
   ) => React.JSX.Element;
@@ -36,13 +36,11 @@ export interface FieldTreeSelectEditProps {
   searchValue: string | undefined;
   setSearchValue: (
     updater:
-      | string
-      | undefined
-      | ((prev: string | undefined) => string | undefined),
+      string | undefined | ((prev: string | undefined) => string | undefined),
   ) => void;
   autoClearSearchValue: boolean | undefined;
   onClear?: () => void;
-  treeSelectOnChange: TreeSelectProps<any>['onChange'];
+  treeSelectOnChange: TreeSelectProps['onChange'];
   onBlur?: TreeSelectProps['onBlur'];
   layoutClassName: string;
 }
@@ -73,20 +71,23 @@ export function FieldTreeSelectEdit({
   treeSelectOnChange,
   onBlur,
   layoutClassName,
-}: FieldTreeSelectEditProps) {
+}: FieldTreeSelectEditProps): React.JSX.Element {
   let dom: React.ReactNode = (
     <Spin spinning={loading}>
       <TreeSelect<string | undefined>
         open={open}
-        onOpenChange={(isOpen) => {
-          fieldProps?.onOpenChange?.(isOpen);
-          setOpen(isOpen);
-        }}
         ref={treeSelectRef}
         popupMatchSelectWidth
         placeholder={intl.getMessage('tableForm.selectPlaceholder', '请选择')}
         {...fieldProps}
         treeData={options}
+        // #8876: onOpenChange 必须放在 {...fieldProps} 之后,
+        // 否则用户传入的 onOpenChange 会覆盖内部处理器导致 open 状态不再更新,
+        // 下拉框无法展开。内部处理器会先转发用户的 onOpenChange 再同步 open 状态。
+        onOpenChange={(isOpen) => {
+          fieldProps?.onOpenChange?.(isOpen);
+          setOpen(isOpen);
+        }}
         showSearch={
           showSearch
             ? {
@@ -130,7 +131,7 @@ export function FieldTreeSelectEdit({
       text,
       {
         mode,
-        ...(fieldProps as any),
+        ...fieldProps,
         options,
         loading,
       } as ProFieldFCRenderProps,

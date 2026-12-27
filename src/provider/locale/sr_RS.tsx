@@ -11,6 +11,21 @@ const srRS: ProLocale = {
       confirm: 'Potvrdi',
       itemUnit: 'Stavke',
     },
+    compactFilter: {
+      placeholder: 'Кликните овде да додате услове филтера',
+      add: 'Dodaj filter',
+      expandAll: 'Прикажи све',
+      noMore: 'Nema više uslova filtriranja',
+      confirm: 'Потврди',
+      cancel: 'Откажи',
+      selectAll: 'Изабери све',
+      clear: 'Обриши',
+    },
+  },
+  field: {
+    colorPicker: {
+      recommended: 'Препоручено',
+    },
   },
   tableForm: {
     search: 'Pronađi',
@@ -73,6 +88,10 @@ const srRS: ProLocale = {
   switch: {
     open: 'Otvori',
     close: 'Zatvori',
+  },
+  captcha: {
+    getCaptcha: 'Добиј верификациони код',
+    retryAfter: 'Покушајте поново за {count}s',
   },
 };
 

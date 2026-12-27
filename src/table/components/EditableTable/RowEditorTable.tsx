@@ -1,16 +1,13 @@
 import { useControlledState } from '@rc-component/util';
 import React, { useCallback, useMemo, useRef } from 'react';
 import { ParamsType } from '../../../provider';
-import { useRefFunction } from '../../../utils';
 import { ProColumns } from '../../typing';
-import {
-  buildEditableTableRowKey,
-  resolveEditingPayloadForRowEditableOnChange,
-} from '../../utils';
+import { buildEditableTableRowKey } from '../../utils';
 import EditableProTable, { EditableProTableProps } from './index';
+import { useEditableKeysChange } from './useEditableKeysChange';
 
 export function RowEditorTable<
-  DataType extends Record<string, any>,
+  DataType extends object,
   Params extends ParamsType = ParamsType,
   ValueType = 'text',
 >(props: EditableProTableProps<DataType, Params, ValueType>) {
@@ -25,23 +22,16 @@ export function RowEditorTable<
   const rowKey = props.rowKey || 'id';
 
   // ============================ RowKey ============================
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const getRowKey = useMemo(
     () => buildEditableTableRowKey<DataType>(rowKey, props.name),
     [props.name, rowKey],
   );
 
-  const handleEditableKeysChange = useRefFunction((keys: React.Key[]) => {
-    const cleanKeys = keys.filter((key) => key !== undefined);
-    setEditableRowKeys(cleanKeys);
-    const editingPayload = resolveEditingPayloadForRowEditableOnChange(
-      cleanKeys,
-      props.value as readonly DataType[] | undefined,
-      getRowKey,
-      props.editable?.type,
-    );
-    props.editable?.onChange?.(cleanKeys, editingPayload);
-  });
+  const handleEditableKeysChange = useEditableKeysChange(
+    props,
+    getRowKey,
+    setEditableRowKeys,
+  );
 
   const scheduleExitEditing = useCallback(() => {
     // 延迟退出编辑态：如果焦点在同一行内的字段间切换（Tab），
@@ -64,7 +54,7 @@ export function RowEditorTable<
     () =>
       (props?.columns?.map((item) => ({
         ...item,
-        onCell: (record: any, rowIndex: any) => ({
+        onCell: (record: DataType, rowIndex?: number) => ({
           onDoubleClick: () => {
             cancelExitEditing();
             handleEditableKeysChange([getRowKey(record, rowIndex)]);
@@ -72,8 +62,7 @@ export function RowEditorTable<
           onBlur: scheduleExitEditing,
           onFocus: cancelExitEditing,
         }),
-      })) as ProColumns<any, ValueType>[]) ?? [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      })) as ProColumns<DataType, ValueType>[]) ?? [],
     [
       props.columns,
       getRowKey,

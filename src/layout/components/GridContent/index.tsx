@@ -33,10 +33,10 @@ const GridContent: React.FC<GridContentProps> = (props) => {
   const prefixCls = props.prefixCls || getPrefixCls('pro');
   const contentWidth = propsContentWidth || value.contentWidth;
   const className = `${prefixCls}-grid-content`;
-  const { hashId } = useStyle(className);
+  const { wrapSSR, hashId } = useStyle(className);
   const isWide = contentWidth === 'Fixed' && value.layout === 'top';
 
-  return (
+  return wrapSSR(
     <div
       className={clsx(className, hashId, propsClassName, {
         [`${className}-wide`]: isWide,
@@ -44,13 +44,10 @@ const GridContent: React.FC<GridContentProps> = (props) => {
       style={style}
       data-testid="pro-grid-content"
     >
-      <div
-        className={clsx(`${prefixCls}-grid-content-children`, hashId)}
-        data-testid="pro-grid-content-children"
-      >
+      <div className={clsx(`${prefixCls}-grid-content-children`, hashId)}>
         {children}
       </div>
-    </div>
+    </div>,
   );
 };
 

@@ -1,4 +1,5 @@
-import { setAlpha } from '../useStyle';
+import type { AliasToken } from '../../utils/antdTypes';
+import { setAlpha } from '../utils/setAlpha';
 
 export type BaseLayoutDesignToken = {
   hashId: string;
@@ -100,13 +101,13 @@ export type LayoutDesignToken = BaseLayoutDesignToken;
 
 export const getLayoutDesignToken: (
   baseDesignTokens: DeepPartial<LayoutDesignToken>,
-  antdToken: Record<string, any>,
+  antdToken: AliasToken,
 ) => LayoutDesignToken = (designTokens, antdToken) => {
   const finalDesignTokens = { ...designTokens };
   const defaultColorBgHeader = setAlpha(antdToken.colorBgElevated, 0.6);
 
   return {
-    bgLayout: antdToken.colorBgLayout,
+    bgLayout: `linear-gradient(${antdToken.colorBgContainer}, ${antdToken.colorBgLayout} 28%)`,
     colorTextAppListIcon: antdToken.colorTextSecondary,
     colorBgAppListIconHover: setAlpha(antdToken.colorTextBase, 0.04),
     colorTextAppListIconHover: antdToken.colorTextBase,
@@ -116,18 +117,13 @@ export const getLayoutDesignToken: (
       colorBgScrollHeader: setAlpha(antdToken.colorBgElevated, 0.8),
       colorHeaderTitle: antdToken.colorText,
       colorBgMenuItemHover: setAlpha(antdToken.colorTextBase, 0.03),
-      /**
-       * 顶栏横向菜单选中底须可见：`transparent` 会让 ProLayoutNavMenu 的 `--pro-layout-nav-color-bg-selected`
-       * 全透明，用户无法分辨当前路由对应哪一项（与站点 layout 文档默认 `rgba(0,0,0,0.04)` 也不一致）。
-       */
-      colorBgMenuItemSelected: setAlpha(antdToken.colorTextBase, 0.04),
+      colorBgMenuItemSelected: 'transparent',
       colorBgMenuElevated:
         (finalDesignTokens?.header?.colorBgHeader ?? defaultColorBgHeader) !==
         defaultColorBgHeader
           ? finalDesignTokens.header?.colorBgHeader
           : antdToken.colorBgElevated,
-      /** 与常规 `colorTextMenu`（secondary）区分当前选中项 */
-      colorTextMenuSelected: antdToken.colorText,
+      colorTextMenuSelected: setAlpha(antdToken.colorTextBase, 0.95),
       colorBgRightActionsItemHover: setAlpha(antdToken.colorTextBase, 0.03),
       colorTextRightActionsItem: antdToken.colorTextTertiary,
       heightLayoutHeader: 56,
@@ -139,11 +135,12 @@ export const getLayoutDesignToken: (
     } as LayoutDesignToken['header'],
     sider: {
       paddingInlineLayoutMenu: 8,
-      paddingBlockLayoutMenu: 12,
+      paddingBlockLayoutMenu: 0,
       colorBgCollapsedButton: antdToken.colorBgElevated,
       colorTextCollapsedButtonHover: antdToken.colorTextSecondary,
       colorTextCollapsedButton: setAlpha(antdToken.colorTextBase, 0.25),
-      colorMenuBackground: setAlpha(antdToken.colorTextBase, 0.04),
+      colorMenuBackground: 'transparent',
+      colorBgMenuItemCollapsedElevated: antdToken.colorBgElevated,
       colorMenuItemDivider: setAlpha(antdToken.colorTextBase, 0.06),
       colorBgMenuItemHover: setAlpha(antdToken.colorTextBase, 0.03),
       colorBgMenuItemSelected: setAlpha(antdToken.colorTextBase, 0.04),
@@ -160,9 +157,9 @@ export const getLayoutDesignToken: (
       colorBgPageContainer: 'transparent',
       paddingInlinePageContainerContent:
         finalDesignTokens.pageContainer?.paddingInlinePageContainerContent ||
-        24,
+        40,
       paddingBlockPageContainerContent:
-        finalDesignTokens.pageContainer?.paddingBlockPageContainerContent || 24,
+        finalDesignTokens.pageContainer?.paddingBlockPageContainerContent || 32,
       colorBgPageContainerFixed: antdToken.colorBgElevated,
       ...finalDesignTokens.pageContainer,
     },
